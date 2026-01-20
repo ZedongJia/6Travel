@@ -1,0 +1,512 @@
+#include "./module.h"
+#include <cstdint>
+#include <cstring>
+#include <netinet/in.h>
+
+extern module_t module_icmpv6;
+extern module_t module_tcp6;
+extern module_t module_udp6;
+
+typedef struct ipv6ext_fields_t
+{
+    module_t mod;
+    uint8_t *ext;
+    size_t ext_len;
+    size_t nh_off;
+} ipv6ext_fields_t;
+
+void ipv6ext_init(module_t *mod, int dport)
+{
+    ipv6ext_fields_t *fields = (ipv6ext_fields_t *)mod->fields;
+    /* init the transport layer module */
+    fields->mod.init(&fields->mod, dport);
+    /* set the next header field */
+    fields->ext[fields->nh_off] = fields->mod.protocol;
+    /* set length */
+    mod->length = fields->ext_len + fields->mod.length;
+}
+
+void ipv6frag_init(module_t *mod, int dport)
+{
+    ipv6ext_fields_t *fields = (ipv6ext_fields_t *)mod->fields;
+    /* init the transport layer module */
+    fields->mod.init(&fields->mod, dport);
+    /* set the next header field */
+    fields->ext[fields->nh_off] = fields->mod.protocol;
+    // set length to 1280 (fragment)
+    fields->mod.length = 1280;
+    /* set length */
+    mod->length = fields->ext_len + fields->mod.length;
+}
+
+void ipv6esp_init(module_t *mod, int dport)
+{
+    ipv6ext_fields_t *fields = (ipv6ext_fields_t *)mod->fields;
+    /* init the transport layer module */
+    fields->mod.init(&fields->mod, dport);
+
+    size_t pad_len = (14 - fields->mod.length % 8) % 8;
+    fields->ext_len = 8 + pad_len + 2;
+
+    fields->ext[8 + pad_len] = pad_len;
+    fields->ext[8 + pad_len + 1] = fields->mod.protocol;
+
+    mod->length = fields->ext_len + fields->mod.length;
+}
+
+std::string ipv6ext_get_desc(module_t *mod)
+{
+    ipv6ext_fields_t *fields = (ipv6ext_fields_t *)mod->fields;
+    return module_get_desc(mod) + "/" + fields->mod.get_desc(&fields->mod);
+}
+
+void ipv6ext_free(module_t *mod)
+{
+}
+
+void ipv6ext_make(module_t *mod, struct ip6_hdr *ip6, uint8_t *data, uint8_t hop)
+{
+    ipv6ext_fields_t *fields = (ipv6ext_fields_t *)mod->fields;
+    /* make eh */
+    memcpy(data, fields->ext, fields->ext_len);
+    data += fields->ext_len;
+
+    fields->mod.make(&fields->mod, ip6, data, hop);
+}
+
+void ipv6ro_make(module_t *mod, struct ip6_hdr *ip6, uint8_t *data, uint8_t hop)
+{
+    ipv6ext_fields_t *fields = (ipv6ext_fields_t *)mod->fields;
+
+    /* make eh */
+    memcpy(data, fields->ext, fields->ext_len);
+    memcpy(data + 8, ip6->ip6_dst.s6_addr, 16);
+    data += fields->ext_len;
+
+    fields->mod.make(&fields->mod, ip6, data, hop);
+}
+
+void ipv6mh_make(module_t *mod, struct ip6_hdr *ip6, uint8_t *data, uint8_t hop)
+{
+    ipv6ext_fields_t *fields = (ipv6ext_fields_t *)mod->fields;
+
+    /* calculate checksum */
+    uint16_t chksum = p_cksum(ip6, mod->protocol, fields->ext, fields->ext_len);
+    memcpy(fields->ext + 4, &chksum, 2);
+
+    /* make eh */
+    memcpy(data, fields->ext, fields->ext_len);
+    data += fields->ext_len;
+
+    fields->mod.make(&fields->mod, ip6, data, hop);
+}
+
+void ipv6esp_make(module_t *mod, struct ip6_hdr *ip6, uint8_t *data, uint8_t hop)
+{
+    ipv6ext_fields_t *fields = (ipv6ext_fields_t *)mod->fields;
+
+    /* make p1 eh */
+    memcpy(data, fields->ext, 8);
+    data += 8;
+
+    fields->mod.make(&fields->mod, ip6, data, hop);
+    data += fields->mod.length;
+
+    /* make p2 eh */
+    memcpy(data, fields->ext + 8, fields->ext_len - 8);
+}
+
+uint16_t ipv6ext_get_label(struct module_t *mod, const uint8_t *data, size_t data_len)
+{
+    /**
+        IPv6 extension headers have been processed before calling this function.
+    */
+    ipv6ext_fields_t *fields = (ipv6ext_fields_t *)mod->fields;
+    return fields->mod.get_label(&fields->mod, data, data_len);
+}
+
+uint16_t ipv6esp_get_label(struct module_t *mod, const uint8_t *data, size_t data_len)
+{
+    /**
+        Skip ESP header (8 bytes)
+    */
+    ipv6ext_fields_t *fields = (ipv6ext_fields_t *)mod->fields;
+    return fields->mod.get_label(&fields->mod, data + 8, data_len - 8);
+}
+
+uint8_t ipv6ext_get_basic_protocol(module_t *mod)
+{
+    ipv6ext_fields_t *fields = (ipv6ext_fields_t *)mod->fields;
+    return fields->mod.get_basic_protocol(&fields->mod);
+}
+
+// clang-format off
+#define DefIPv6ExtChain(\
+    def_name,\
+    def_description,\
+    def_protocol,\
+    next_mod,\
+    def_ext,\
+    def_ext_len,\
+    def_nh_off,\
+    def_init,\
+    def_free,\
+    def_make,\
+    def_get_label\
+)\
+    uint8_t def_name##_ipv6ext_bytes[] = def_ext;                                                                      \
+    ipv6ext_fields_t def_name##_ipv6ext_fields = {                                                                     \
+        .mod = next_mod,                                                                                               \
+        .ext = def_name##_ipv6ext_bytes,                                                                               \
+        .ext_len = def_ext_len,                                                                                        \
+        .nh_off = def_nh_off,                                                                                          \
+    };                                                                                                                 \
+    module_t def_name = {                                                                                              \
+        .name = #def_name,                                                                                             \
+        .description = def_description,                                                                                \
+        .protocol = def_protocol,                                                                                      \
+        .init = &def_init,                                                                                             \
+        .get_desc = &ipv6ext_get_desc,                                                                                 \
+        .free = &def_free,                                                                                             \
+        .make = &def_make,                                                                                             \
+        .get_label = &def_get_label,                                                                                   \
+        .get_basic_protocol = &ipv6ext_get_basic_protocol,                                                                 \
+        .fields = &def_name##_ipv6ext_fields,                                                                          \
+    };
+
+#define DefIPv6ExtChainAll(\
+    def_name,\
+    def_description,\
+    def_protocol,\
+    def_mod,\
+    def_ext,\
+    def_ext_len,\
+    def_nh_off,\
+    def_init,\
+    def_free,\
+    def_make,\
+    def_get_label\
+)\
+    DefIPv6ExtChain(\
+        def_name##_icmpv6,\
+        def_description,\
+        def_protocol,\
+        def_mod##_icmpv6,\
+        def_ext,\
+        def_ext_len,\
+        def_nh_off,\
+        def_init,\
+        def_free,\
+        def_make,\
+        def_get_label\
+    )\
+    DefIPv6ExtChain(\
+        def_name##_tcp6,\
+        def_description,\
+        def_protocol,\
+        def_mod##_tcp6,\
+        def_ext,\
+        def_ext_len,\
+        def_nh_off,\
+        def_init,\
+        def_free,\
+        def_make,\
+        def_get_label)\
+    DefIPv6ExtChain(\
+        def_name##_udp6,\
+        def_description,\
+        def_protocol,\
+        def_mod##_udp6,\
+        def_ext,\
+        def_ext_len,\
+        def_nh_off,\
+        def_init,\
+        def_free,\
+        def_make,\
+        def_get_label)\
+
+/**
+    Fragment header
+*/
+DefIPv6ExtChainAll(
+    afrag,
+    "Atomic Fragment header",
+    IPPROTO_FRAGMENT,
+    module,
+    "\x00\x00\x00\x00\x01\x02\x03\x04",
+    8,
+    0,
+    ipv6ext_init,
+    ipv6ext_free,
+    ipv6ext_make,
+    ipv6ext_get_label
+)
+DefIPv6ExtChainAll(
+    frag,
+    "Fragment header (payload size = 1280bytes)",
+    IPPROTO_FRAGMENT,
+    module,
+    "\x00\x00\x00\x01\x01\x02\x03\x04",
+    8,
+    0,
+    ipv6frag_init,
+    ipv6ext_free,
+    ipv6ext_make,
+    ipv6ext_get_label
+)
+
+/**
+   Destination Options header
+*/
+DefIPv6ExtChainAll(
+    dst,
+    "Destination Options header",
+    IPPROTO_DSTOPTS,
+    module,
+    "\x00\x00\x01\x04\x00\x00\x00\x00",
+    8,
+    0,
+    ipv6ext_init,
+    ipv6ext_free,
+    ipv6ext_make,
+    ipv6ext_get_label
+)
+
+/**
+   Routing header
+*/
+DefIPv6ExtChainAll(
+    ro0,
+    "Routing header type 0",
+    IPPROTO_ROUTING,
+    module,
+    "\x00\x02\x00\x01\x00\x00\x00\x00"
+    "\x00\x00\x00\x00\x00\x00\x00\x00"
+    "\x00\x00\x00\x00\x00\x00\x00\x00",
+    24,
+    0,
+    ipv6ext_init,
+    ipv6ext_free,
+    ipv6ro_make,
+    ipv6ext_get_label
+)
+DefIPv6ExtChainAll(
+    ro2,
+    "Routing header type 2",
+    IPPROTO_ROUTING,
+    module,
+    "\x00\x02\x02\x01\x00\x00\x00\x00"
+    "\x00\x00\x00\x00\x00\x00\x00\x00"
+    "\x00\x00\x00\x00\x00\x00\x00\x00",
+    24,
+    0,
+    ipv6ext_init,
+    ipv6ext_free,
+    ipv6ro_make,
+    ipv6ext_get_label
+)
+DefIPv6ExtChainAll(
+    ro4,
+    "Routing header type 4",
+    IPPROTO_ROUTING,
+    module,
+    "\x00\x02\x04\x01\x00\x00\x00\x00"
+    "\x00\x00\x00\x00\x00\x00\x00\x00"
+    "\x00\x00\x00\x00\x00\x00\x00\x00",
+    24,
+    0,
+    ipv6ext_init,
+    ipv6ext_free,
+    ipv6ro_make,
+    ipv6ext_get_label
+)
+DefIPv6ExtChainAll(
+    ro127,
+    "Routing header type 127",
+    IPPROTO_ROUTING,
+    module,
+    "\x00\x02\x7f\x01\x00\x00\x00\x00"
+    "\x00\x00\x00\x00\x00\x00\x00\x00"
+    "\x00\x00\x00\x00\x00\x00\x00\x00",
+    24,
+    0,
+    ipv6ext_init,
+    ipv6ext_free,
+    ipv6ro_make,
+    ipv6ext_get_label
+)
+
+/**
+    Mobility header
+*/
+DefIPv6ExtChainAll(
+    mh,
+    "Mobility header",
+    IPPROTO_MH,
+    module,
+   "\x00\x00\x00\x00"
+   "\x00\x00\x00\x00",
+    8,
+    0,
+    ipv6ext_init,
+    ipv6ext_free,
+    ipv6mh_make,
+    ipv6ext_get_label
+)
+
+/**
+    Host Identity Protocol header
+*/
+DefIPv6ExtChainAll(
+    hip,
+    "Host Identity Protocol header",
+    139,
+    module,
+    "\x00\x05\x01\x21"
+    "\x00\x00\x00\x00"
+    // 16
+    "\x00\x00\x00\x00"
+    "\x00\x00\x00\x00"
+    "\x00\x00\x00\x00"
+    "\x00\x00\x00\x00"
+    // 16
+    "\x00\x00\x00\x00"
+    "\x00\x00\x00\x00"
+    "\x00\x00\x00\x00"
+    "\x00\x00\x00\x00"
+    // dh_group_list
+    "\x01\xff\x00\x03"
+    "\x03\x04\x08\x00",
+    48,
+    0,
+    ipv6ext_init,
+    ipv6ext_free,
+    // hip has the same checksum calculation as mh
+    ipv6mh_make,
+    ipv6ext_get_label
+)
+
+/**
+    Shim6 Protocol header
+*/
+DefIPv6ExtChainAll(
+    shim6,
+    "Shim6 Protocol header",
+    140,
+    module,
+   "\x00\x00\x80\x00"
+   "\x00\x00\x00\x00",
+    8,
+    0,
+    ipv6ext_init,
+    ipv6ext_free,
+    ipv6ext_make,
+    ipv6ext_get_label
+)
+
+/**
+    Authentication Header
++-+-+-+-+-+-+-+-+-+-+-+-+-+-+-+-+-+-+-+-+-+-+-+-+-+-+-+-+-+-+-+-+
+| Next Header   |  Payload Len  |          RESERVED             |
++-+-+-+-+-+-+-+-+-+-+-+-+-+-+-+-+-+-+-+-+-+-+-+-+-+-+-+-+-+-+-+-+
+|                 Security Parameters Index (SPI)               |
++-+-+-+-+-+-+-+-+-+-+-+-+-+-+-+-+-+-+-+-+-+-+-+-+-+-+-+-+-+-+-+-+
+|                    Sequence Number Field                      |
++-+-+-+-+-+-+-+-+-+-+-+-+-+-+-+-+-+-+-+-+-+-+-+-+-+-+-+-+-+-+-+-+
+|                                                               |
++                Integrity Check Value-ICV                      |
+|                                                               |
++-+-+-+-+-+-+-+-+-+-+-+-+-+-+-+-+-+-+-+-+-+-+-+-+-+-+-+-+-+-+-+-+
+*/
+DefIPv6ExtChainAll(
+    ah,
+    "Authentication header",
+    IPPROTO_AH,
+    module,
+   "\x00\x04\x00\x00"
+   "\x00\x00\x00\x00"
+   "\x00\x00\x00\x00"
+   // 16
+   "\x00\x00\x00\x00"
+   "\x00\x00\x00\x00"
+   // padding
+   "\x00\x00\x00\x00",
+    24,
+    0,
+    ipv6ext_init,
+    ipv6ext_free,
+    ipv6ext_make,
+    ipv6ext_get_label
+)
+
+
+/**
+    Encapsulating Security Payload header
++-+-+-+-+-+-+-+-+-+-+-+-+-+-+-+-+-+-+-+-+-+-+-+-+-+-+-+-+-+-+-+-+ ----
+|               Security Parameters Index (SPI)                 | ^Int.
++-+-+-+-+-+-+-+-+-+-+-+-+-+-+-+-+-+-+-+-+-+-+-+-+-+-+-+-+-+-+-+-+ |Cov-
+|                      Sequence Number                          | |ered
++-+-+-+-+-+-+-+-+-+-+-+-+-+-+-+-+-+-+-+-+-+-+-+-+-+-+-+-+-+-+-+-+ | ----
+|                    Payload Data* (variable)                   | |   ^
+~                                                               ~ |   |
+|                                                               | |Conf.
++               +-+-+-+-+-+-+-+-+-+-+-+-+-+-+-+-+-+-+-+-+-+-+-+-+ |Cov-
+|               |     Padding (0-255 bytes)                     | |ered*
++-+-+-+-+-+-+-+-+               +-+-+-+-+-+-+-+-+-+-+-+-+-+-+-+-+ |   |
+|                               |  Pad Length   | Next Header   | v   v
++-+-+-+-+-+-+-+-+-+-+-+-+-+-+-+-+-+-+-+-+-+-+-+-+-+-+-+-+-+-+-+-+ ------
+|         Integrity Check Value-ICV   (variable)                |
+~                                                               ~
+|                                                               |
++-+-+-+-+-+-+-+-+-+-+-+-+-+-+-+-+-+-+-+-+-+-+-+-+-+-+-+-+-+-+-+-+
+*/
+DefIPv6ExtChainAll(
+    esp,
+    "Encapsulating Security Payload",
+    IPPROTO_ESP,
+    module,
+   "\x00\x00\x00\x00"
+   "\x00\x00\x00\x00"
+    // data part...
+   "\x00\x00\x00\x00"
+   "\x00\x00\x00\x00"
+   "\x00\x00\x00\x00"
+   "\x00\x00\x00\x00",
+   // dynamic length, set later
+    0,
+    0,
+    ipv6esp_init,
+    ipv6ext_free,
+    ipv6esp_make,
+    ipv6esp_get_label
+)
+
+
+#define List_of_eh\
+    Use_eh(afrag)\
+    Use_eh(frag)\
+    Use_eh(dst)\
+    Use_eh(ro0)\
+    Use_eh(ro2)\
+    Use_eh(ro4)\
+    Use_eh(ro127)\
+    Use_eh(mh)\
+    Use_eh(hip)\
+    Use_eh(shim6)\
+    Use_eh(ah)\
+    Use_eh(esp)\
+
+extern "C" void load_ipv6ext_module()
+{
+#define add_ipv6ext_module_all(def_name)\
+    add_module(def_name##_icmpv6);\
+    add_module(def_name##_tcp6);\
+    add_module(def_name##_udp6);\
+
+#define Use_eh(eh)\
+    add_ipv6ext_module_all(eh)
+List_of_eh
+#undef Use_eh
+
+}
+// clang-format on

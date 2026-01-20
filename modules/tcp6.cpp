@@ -1,0 +1,79 @@
+#include "../conf.h"
+#include "./module.h"
+#include <cstring>
+#include <netinet/tcp.h>
+#include <sys/types.h>
+
+uint8_t options[] = {0x2,  0x4,  0x5, 0xa0, 0x4, 0x2, 0x8, 0xa, 0x43, 0x69,
+                     0x99, 0xe3, 0x0, 0x0,  0x0, 0x0, 0x1, 0x3, 0x3,  0x2};
+size_t option_len = 20;
+
+void tcp6_init(module_t *mod, int dport)
+{
+    mod->dport = dport;
+    mod->length = sizeof(struct tcphdr) + option_len + ANNOTATION_LEN;
+}
+
+void tcp6_make(module_t *mod, struct ip6_hdr *ip6, uint8_t *data, uint8_t hop)
+{
+    /* make tcp header  */
+    struct tcphdr *tcp6 = (struct tcphdr *)data;
+    data += sizeof(struct tcphdr);
+
+    memset(tcp6, 0, mod->length);
+    tcp6->syn = 1;
+    tcp6->th_sport = htons(Conf::sport); // fixed port
+    tcp6->th_dport = htons(mod->dport);
+    tcp6->th_off = (sizeof(struct tcphdr) + option_len) / 4;
+    tcp6->th_seq = htonl(mklabel(hop)); // Sequence
+    tcp6->th_win = htons(8192);
+
+    /* make tcp options */
+    memcpy(data, options, option_len);
+    data += option_len;
+
+    tcp6->th_sum = 0;
+    tcp6->th_sum = p_cksum(ip6, IPPROTO_TCP, (uint8_t *)tcp6, mod->length);
+
+    /* recalculate checksum to a constant value */
+    uint16_t *fake = (uint16_t *)data;
+    uint16_t crafted_cksum = htons(0xface);
+    *fake = compute_data(tcp6->th_sum, crafted_cksum);
+    tcp6->th_sum = crafted_cksum;
+}
+
+uint16_t tcp6_get_label(module_t *mod, const uint8_t *data, size_t data_len)
+{
+    if (data_len < sizeof(struct tcphdr))
+        return 0;
+    struct tcphdr *tcp6 = (struct tcphdr *)data;
+    if (ntohs(tcp6->th_dport) != Conf::sport)
+        return 0;
+    if (tcp6->rst && tcp6->ack)
+    {
+        return ntohl(tcp6->ack_seq) - 1 - (mod->length - sizeof(struct tcphdr) - option_len);
+    }
+    else if (tcp6->syn && tcp6->ack)
+    {
+        return ntohl(tcp6->ack_seq) - 1;
+    }
+    return 0;
+}
+
+module_t module_tcp6 = {
+    .name = "tcp6",
+    .description = "Standard TCP synscan",
+    .protocol = IPPROTO_TCP,
+    .init = &tcp6_init,
+    .get_desc = &module_get_desc,
+    .free = &module_free,
+    .make = &tcp6_make,
+    .get_label = &tcp6_get_label,
+    .get_basic_protocol = &module_get_basic_protocol,
+    .fields = NULL,
+};
+
+extern "C" void load_tcp6_module()
+{
+    add_module(module_tcp6);
+}

@@ -1,0 +1,36 @@
+cmake_minimum_required(VERSION 3.15.0)
+
+project(6travel)
+
+set(CMAKE_CXX_STANDARD 17)
+
+# 查找并链接pcap库
+find_package(PkgConfig REQUIRED)
+pkg_check_modules(PCAP REQUIRED libpcap)
+
+include_directories(${PCAP_INCLUDE_DIRS})
+link_directories(${PCAP_LIBRARY_DIRS})
+add_definitions(${PCAP_CFLAGS_OTHER})
+
+# 主程序
+include_directories(${CMAKE_CURRENT_SOURCE_DIR})
+
+set(SOURCES_6TRA
+    6travel.cpp
+    bucket.cpp
+    capture.cpp
+    cmdline.cpp
+    conf.cpp
+    context.cpp
+    controller.cpp
+    prober.cpp
+    utils.cpp
+    modules/module.cpp
+    modules/icmpv6.cpp
+    modules/tcp6.cpp
+    modules/udp6.cpp
+    modules/ipv6ext.cpp
+)
+
+add_executable(${PROJECT_NAME} ${SOURCES_6TRA})
+target_link_libraries(${PROJECT_NAME} ${PCAP_LIBRARIES} pthread)

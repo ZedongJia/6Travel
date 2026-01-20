@@ -1,0 +1,54 @@
+#include "../conf.h"
+#include "./module.h"
+#include <netinet/icmp6.h>
+
+void icmpv6_init(module_t *mod, int dport)
+{
+    mod->length = sizeof(struct icmp6_hdr) + ANNOTATION_LEN;
+}
+
+void icmpv6_make(module_t *mod, struct ip6_hdr *ip6, uint8_t *data, uint8_t hop)
+{
+    struct icmp6_hdr *icmp6 = (struct icmp6_hdr *)data;
+    data += sizeof(struct icmp6_hdr);
+
+    memset(icmp6, 0, mod->length);
+    icmp6->icmp6_type = ICMP6_ECHO_REQUEST; // ICMP6_ECHO_REQUEST
+    icmp6->icmp6_code = 0;
+    icmp6->icmp6_id = htons(Conf::sport); // fixed ID
+
+    icmp6->icmp6_seq = htons(mklabel(hop)); // Sequence
+    icmp6->icmp6_cksum = 0;
+    icmp6->icmp6_cksum = p_cksum(ip6, IPPROTO_ICMPV6, (uint8_t *)icmp6, mod->length);
+
+    /* recalculate checksum to a constant value */
+    uint16_t *fake = (uint16_t *)data;
+    uint16_t crafted_cksum = htons(0xface);
+    *fake = compute_data(icmp6->icmp6_cksum, crafted_cksum);
+    icmp6->icmp6_cksum = crafted_cksum;
+}
+
+uint16_t icmpv6_get_label(module_t *mod, const uint8_t *data, size_t data_len)
+{
+    if (data_len < sizeof(struct icmp6_hdr))
+        return 0;
+    struct icmp6_hdr *icmp6 = (struct icmp6_hdr *)data;
+    return ntohs(icmp6->icmp6_seq);
+}
+
+module_t module_icmpv6 = {
+    .name = "icmpv6",
+    .description = "Standard ICMPv6 Echo Request",
+    .protocol = IPPROTO_ICMPV6,
+    .init = &icmpv6_init,
+    .get_desc = &module_get_desc,
+    .free = &module_free,
+    .make = &icmpv6_make,
+    .get_label = &icmpv6_get_label,
+    .get_basic_protocol = &module_get_basic_protocol,
+    .fields = NULL,
+};
+extern "C" void load_icmpv6_module()
+{
+    add_module(module_icmpv6);
+}
