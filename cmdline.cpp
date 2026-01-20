@@ -120,11 +120,12 @@ int CommandLineParser::parse(int argc, char *argv[])
             break;
         }
         case 'o': {
-            Conf::outfile.open(optarg, std::ios::app);
+            Conf::outfile.open(optarg);
             if (!Conf::outfile.is_open())
             {
                 fatal("Cannot open output file: %s", optarg);
             }
+            Conf::outfile << "dst,hop,from,type,code,rtt" << std::endl;
             break;
         }
         case 'l': {
