@@ -131,8 +131,10 @@ int CommandLineParser::parse(int argc, char *argv[])
             std::cout << "Available probe modules:" << std::endl;
             for (auto &mod_info : Reg_mods)
             {
-                std::cout << "  Mod (" << mod_info.first << ")" << std::endl;
-                std::cout << "    @desc: " << mod_info.second.description << std::endl;
+                std::cout << "\033[32;1m";
+                std::cout << "  Mod (name: " << mod_info.first << ")" << std::endl;
+                std::cout << "\033[0m";
+                std::cout << "    @desc: " << mod_info.second.get_desc(&mod_info.second) << std::endl;
             }
             exit(-1);
             break;
