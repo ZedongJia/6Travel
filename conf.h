@@ -41,6 +41,10 @@ class Conf
     static uint8_t src_mac[6];
     static uint8_t gateway_mac[6];
 
+    static bool src_ipv6_is_set;
+    static bool src_mac_is_set;
+    static bool gateway_mac_is_set;
+  
     /* probe info */
     static uint8_t min_hop;
     static uint8_t max_hop;

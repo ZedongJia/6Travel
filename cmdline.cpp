@@ -16,6 +16,9 @@ void CommandLineParser::showHelp(const char *programName, int code)
     std::cout << "Usage: " << programName << " [options] target_file" << std::endl;
     std::cout << "Options:" << std::endl;
     std::cout << "  -i, --interface <name>     Specify interface name" << std::endl;
+    std::cout << "  -s, --source-mac <mac>         Source MAC address" << std::endl;
+    std::cout << "  -S, --source-addr <addr>       Source IPv6 address" << std::endl;
+    std::cout << "  -g, --gateway-mac <name>       Gateway MAC address" << std::endl;
     std::cout << "  -m, --min-hop <num>        Set minimum hop count (default: 1)" << std::endl;
     std::cout << "  -M, --max-hop <num>        Set maximum hop count (default: 15)" << std::endl;
     std::cout << "  -c, --token-cap <num>      Set token capacity (default: 1)" << std::endl;
@@ -28,7 +31,7 @@ void CommandLineParser::showHelp(const char *programName, int code)
     std::cout << "  -o, --output-file <file>   Output file for results (default: result.txt)" << std::endl;
     std::cout << "  -h, --help                 Show this help message" << std::endl;
     std::cout << "  -D, --debug                DEBUG (default: false)" << std::endl;
-    std::cout << "  -s, --skip-preprobe        Skip pre-probe stage (default: false)" << std::endl;
+    std::cout << "  -n, --skip-preprobe        Skip pre-probe stage (default: false)" << std::endl;
     std::cout << "Example: " << programName << " -i eth0 targets.txt" << std::endl;
     exit(code);
 }
@@ -37,6 +40,9 @@ void CommandLineParser::showHelp(const char *programName, int code)
 // clang-format off
 static struct option long_options[] = {
     {"interface",           required_argument, 0, 'i'},
+    {"source-mac",          required_argument, 0, 's'},
+    {"source-addr",         required_argument, 0, 'S'},
+    {"gateway-mac",         required_argument, 0, 'g'},
     {"min-hop",             required_argument, 0, 'm'},
     {"max-hop",             required_argument, 0, 'M'},
     {"token-cap",           required_argument, 0, 'c'},
@@ -49,7 +55,7 @@ static struct option long_options[] = {
     {"output-file",         required_argument, 0, 'o'},
     {"help",                no_argument,       0, 'h'},
     {"debug",               no_argument,       0, 'D'},
-    {"skip-preprobe",       no_argument,       0, 's'},
+    {"skip-preprobe",       no_argument,       0, 'n'},
     {0, 0, 0, 0}
 };
 // clang-format on
@@ -63,14 +69,49 @@ int CommandLineParser::parse(int argc, char *argv[])
 
     int dstport = -1;
     char *mod_name = nullptr;
+    char *ifname = nullptr;
     // 解析选项
-    while ((opt = getopt_long(argc, argv, "i:m:M:c:r:w:p:x:d:o:lhDs", long_options, &option_index)) != -1)
+    while ((opt = getopt_long(argc, argv, "i:s:S:g:m:M:c:r:w:p:x:d:o:lhDn", long_options, &option_index)) != -1)
     {
         switch (opt)
         {
         case 'i': {
-            if (Conf::auto_configure_if(optarg) < 0)
-                fatal("Cannot auto-configure interface");
+            ifname = optarg;
+            break;
+        }
+        case 's': {
+            char *tok = strtok(optarg, ":");
+            int i = 0;
+            for (i = 0; i < 6 && tok; i++)
+            {
+                Conf::src_mac[i] = static_cast<uint8_t>(strtol(tok, NULL, 16));
+                tok = strtok(NULL, ":");
+            }
+            if (i < 6)
+            {
+                fatal("Invalid source MAC address: %s", optarg);
+            }
+            Conf::src_mac_is_set = true;
+            break;
+        }
+        case 'S': {
+            memcpy(Conf::src_ip6, optarg, INET6_ADDRSTRLEN);
+            Conf::src_ipv6_is_set = true;
+            break;
+        }
+        case 'g': {
+            char *tok = strtok(optarg, ":");
+            int i = 0;
+            for (i = 0; i < 6 && tok; i++)
+            {
+                Conf::gateway_mac[i] = static_cast<uint8_t>(strtol(tok, NULL, 16));
+                tok = strtok(NULL, ":");
+            }
+            if (i < 6)
+            {
+                fatal("Invalid gateway MAC address: %s", optarg);
+            }
+            Conf::gateway_mac_is_set = true;
             break;
         }
         case 'm': {
@@ -148,7 +189,7 @@ int CommandLineParser::parse(int argc, char *argv[])
             Conf::debug = true;
             break;
         }
-        case 's': {
+        case 'n': {
             Conf::skip_preprobe = true;
             break;
         }
@@ -196,10 +237,13 @@ int CommandLineParser::parse(int argc, char *argv[])
     std::shuffle(Conf::inlist.begin(), Conf::inlist.end(), g);
 
     // 检查必需参数
-    if (Conf::if_name.empty())
+    if (ifname == nullptr)
     {
         fatal("Interface name is required! Use -i <interface>");
     }
+
+    if (Conf::auto_configure_if(ifname) < 0)
+        fatal("Cannot configure network information");
 
     // 检查参数逻辑关系
     if (Conf::min_hop > Conf::max_hop)

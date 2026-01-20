@@ -19,6 +19,10 @@ char Conf::gateway_ipv6[INET6_ADDRSTRLEN];
 uint8_t Conf::src_mac[6];
 uint8_t Conf::gateway_mac[6];
 
+bool Conf::src_ipv6_is_set = false;
+bool Conf::src_mac_is_set = false;
+bool Conf::gateway_mac_is_set = false;
+
 /* probe info */
 uint8_t Conf::min_hop = 1;
 uint8_t Conf::max_hop = 15;
@@ -45,24 +49,37 @@ int Conf::sport = 54321;
 int Conf::auto_configure_if(const std::string &interfaceName)
 {
     if_name = interfaceName;
-    info("接口名称: %s", if_name.c_str());
+    info("Interface: %s", if_name.c_str());
 
-    if (get_src_ipv6() < 0)
-        return -1;
-    info("IPv6 地址: %s", src_ip6);
+    if (!src_ipv6_is_set)
+    {
+        if (get_src_ipv6() < 0)
+            return -1;
+        info("Auto configure IPv6 address: %s", src_ip6);
+    } else {
+        info("Source IPv6 address: %s", src_ip6);
+    }
 
-    if (get_gateway_ipv6() < 0)
-        return -1;
-    info("网关 IPv6 地址: %s", gateway_ipv6);
+    if (!src_mac_is_set)
+    {
+        if (get_src_mac() < 0)
+            return -1;
+        info("Auto configure source MAC address: %s", print_mac_addr(src_mac).c_str());
+    } else {
+        info("Source MAC address: %s", print_mac_addr(src_mac).c_str());
+    }
 
-    if (get_src_mac() < 0)
-        return -1;
-    info("MAC 地址: %s", print_mac_addr(src_mac).c_str());
-
-    if (get_gateway_mac() < 0)
-        return -1;
-    info("网关 MAC: %s", print_mac_addr(gateway_mac).c_str());
-
+    if (!gateway_mac_is_set)
+    {
+        if (get_gateway_ipv6() < 0)
+            return -1;
+        info("Auto configure gateway IPv6 address: %s", gateway_ipv6);
+        if (get_gateway_mac() < 0)
+            return -1;
+        info("Auto confiure gateway MAC address: %s", print_mac_addr(gateway_mac).c_str());
+    } else {
+        info("Gateway MAC address: %s", print_mac_addr(gateway_mac).c_str());
+    }
     return 0;
 }
 
