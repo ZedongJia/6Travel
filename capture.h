@@ -3,20 +3,20 @@
 
 #include <netinet/icmp6.h>
 #include <pcap/pcap.h>
-#include <thread>
+#include <pthread.h>
 
 class AsyncSniffer
 {
   private:
     static pcap_t *handle;
-    static std::thread sniffer;
+    static pthread_t sniffer;
 
   public:
     static void start_capture();
     static void stop_capture();
 
   private:
-    static void capturing();
+    static void *capturing(void *);
     static void packet_handler(u_char *user_data, const struct pcap_pkthdr *pkthdr, const u_char *packet);
     static void process_icmp6_error_message(struct ip6_hdr *ip6, const uint8_t *data, size_t data_len,
                                             struct timeval recv_time);

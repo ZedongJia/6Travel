@@ -13,11 +13,12 @@
 #include <netinet/tcp.h>
 #include <netinet/udp.h>
 #include <pcap/pcap.h>
-#include <thread>
+#include <pthread.h>
+#include <csignal>
 #include <unistd.h>
 
 pcap_t *AsyncSniffer::handle = nullptr;
-std::thread AsyncSniffer::sniffer;
+pthread_t AsyncSniffer::sniffer;
 
 void AsyncSniffer::start_capture()
 {
@@ -47,21 +48,23 @@ void AsyncSniffer::start_capture()
         pcap_close(handle);
         fatal("Failed to set filter: %s", pcap_geterr(handle));
     }
-    sniffer = std::thread(capturing);
+    int rc = pthread_create(&sniffer, NULL, AsyncSniffer::capturing, NULL);
+    if (rc)
+    {
+        fatal("Failed to create thread: %s", strerror(rc));
+    }
 }
 
 void AsyncSniffer::stop_capture()
 {
-    pcap_breakloop(handle);
-
-    if (sniffer.joinable())
-        sniffer.join();
+    pthread_kill(sniffer, SIGINT);
+    pcap_close(handle);
 }
 
-void AsyncSniffer::capturing()
+void *AsyncSniffer::capturing(void *data)
 {
     pcap_loop(handle, -1, packet_handler, NULL);
-    pcap_close(handle);
+    return nullptr;
 }
 
 // pcap数据包处理回调函数
