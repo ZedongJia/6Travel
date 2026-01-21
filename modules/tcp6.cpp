@@ -47,15 +47,30 @@ uint16_t tcp6_get_label(module_t *mod, const uint8_t *data, size_t data_len)
     if (data_len < sizeof(struct tcphdr))
         return 0;
     struct tcphdr *tcp6 = (struct tcphdr *)data;
-    if (ntohs(tcp6->th_dport) != Conf::sport)
-        return 0;
-    if (tcp6->rst && tcp6->ack)
+    if (tcp6->ack)
     {
-        return ntohl(tcp6->ack_seq) - 1 - (mod->length - sizeof(struct tcphdr) - option_len);
+        /* Process response   */
+
+        /* Validate port */
+        if (ntohs(tcp6->th_dport) != Conf::sport)
+            return 0;
+
+        if (tcp6->rst)
+            return ntohl(tcp6->ack_seq) - 1 - (mod->length - sizeof(struct tcphdr) - option_len);
+
+        if (tcp6->syn)
+            return ntohl(tcp6->ack_seq) - 1;
     }
-    else if (tcp6->syn && tcp6->ack)
+    else
     {
-        return ntohl(tcp6->ack_seq) - 1;
+        /* Process request   */
+
+        /* Validate port */
+        if (ntohs(tcp6->th_sport) != Conf::sport)
+            return 0;
+
+        if (tcp6->syn)
+            return ntohl(tcp6->seq);
     }
     return 0;
 }

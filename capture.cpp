@@ -190,7 +190,7 @@ void AsyncSniffer::process_icmp6_error_message(struct ip6_hdr *ip6, const uint8_
     data = skip_eh(data, &data_len, &nh);
     if (nh != IPPROTO_ESP && nh != Conf::mod->get_basic_protocol(Conf::mod))
         return;
-
+    debug("Get inner packet (protocol: %u)", nh);
     fl = Conf::mod->get_label(Conf::mod, data, data_len);
     if (!valabel(fl))
         return;

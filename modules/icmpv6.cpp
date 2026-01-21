@@ -33,6 +33,11 @@ uint16_t icmpv6_get_label(module_t *mod, const uint8_t *data, size_t data_len)
     if (data_len < sizeof(struct icmp6_hdr))
         return 0;
     struct icmp6_hdr *icmp6 = (struct icmp6_hdr *)data;
+
+    /* Validate port */
+    if (ntohs(icmp6->icmp6_id) != Conf::sport)
+        return 0;
+
     return ntohs(icmp6->icmp6_seq);
 }
 

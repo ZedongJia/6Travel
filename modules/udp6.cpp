@@ -79,6 +79,12 @@ uint16_t udp6_get_label(module_t *mod, const uint8_t *data, size_t data_len)
 {
     if (data_len < sizeof(struct udphdr) + udp_payload_len)
         return 0;
+    struct udphdr *udp6 = (struct udphdr *)data;
+
+    /* validate port*/
+    if (ntohs(udp6->uh_sport) != Conf::sport && ntohs(udp6->uh_dport) != Conf::sport)
+        return 0;
+
     uint16_t *label = (uint16_t *)(data + sizeof(struct udphdr) + udp_label_off);
     return ntohs(*label);
 }
