@@ -20,6 +20,8 @@ void ipv6ext_init(module_t *mod, int dport)
     ipv6ext_fields_t *fields = (ipv6ext_fields_t *)mod->fields;
     /* init the transport layer module */
     fields->mod.init(&fields->mod, dport);
+    /* set upper-layer module id */
+    fields->mod.id = mod->id;
     /* set the next header field */
     fields->ext[fields->nh_off] = fields->mod.protocol;
     /* set length */
@@ -31,6 +33,8 @@ void ipv6frag_init(module_t *mod, int dport)
     ipv6ext_fields_t *fields = (ipv6ext_fields_t *)mod->fields;
     /* init the transport layer module */
     fields->mod.init(&fields->mod, dport);
+    /* set upper-layer module id */
+    fields->mod.id = mod->id;
     /* set the next header field */
     fields->ext[fields->nh_off] = fields->mod.protocol;
     // set length to 1280 (fragment)
@@ -44,6 +48,8 @@ void ipv6esp_init(module_t *mod, int dport)
     ipv6ext_fields_t *fields = (ipv6ext_fields_t *)mod->fields;
     /* init the transport layer module */
     fields->mod.init(&fields->mod, dport);
+    /* set upper-layer module id */
+    fields->mod.id = mod->id;
 
     size_t pad_len = (14 - fields->mod.length % 8) % 8;
     fields->ext_len = 8 + pad_len + 2;
@@ -64,17 +70,17 @@ void ipv6ext_free(module_t *mod)
 {
 }
 
-void ipv6ext_make(module_t *mod, struct ip6_hdr *ip6, uint8_t *data, uint8_t hop)
+void ipv6ext_make(module_t *mod, struct ip6_hdr *ip6, uint8_t *data, uint8_t hop, uint8_t time)
 {
     ipv6ext_fields_t *fields = (ipv6ext_fields_t *)mod->fields;
     /* make eh */
     memcpy(data, fields->ext, fields->ext_len);
     data += fields->ext_len;
 
-    fields->mod.make(&fields->mod, ip6, data, hop);
+    fields->mod.make(&fields->mod, ip6, data, hop, time);
 }
 
-void ipv6ro_make(module_t *mod, struct ip6_hdr *ip6, uint8_t *data, uint8_t hop)
+void ipv6ro_make(module_t *mod, struct ip6_hdr *ip6, uint8_t *data, uint8_t hop, uint8_t time)
 {
     ipv6ext_fields_t *fields = (ipv6ext_fields_t *)mod->fields;
 
@@ -83,10 +89,10 @@ void ipv6ro_make(module_t *mod, struct ip6_hdr *ip6, uint8_t *data, uint8_t hop)
     memcpy(data + 8, ip6->ip6_dst.s6_addr, 16);
     data += fields->ext_len;
 
-    fields->mod.make(&fields->mod, ip6, data, hop);
+    fields->mod.make(&fields->mod, ip6, data, hop, time);
 }
 
-void ipv6mh_make(module_t *mod, struct ip6_hdr *ip6, uint8_t *data, uint8_t hop)
+void ipv6mh_make(module_t *mod, struct ip6_hdr *ip6, uint8_t *data, uint8_t hop, uint8_t time)
 {
     ipv6ext_fields_t *fields = (ipv6ext_fields_t *)mod->fields;
 
@@ -98,10 +104,10 @@ void ipv6mh_make(module_t *mod, struct ip6_hdr *ip6, uint8_t *data, uint8_t hop)
     memcpy(data, fields->ext, fields->ext_len);
     data += fields->ext_len;
 
-    fields->mod.make(&fields->mod, ip6, data, hop);
+    fields->mod.make(&fields->mod, ip6, data, hop, time);
 }
 
-void ipv6esp_make(module_t *mod, struct ip6_hdr *ip6, uint8_t *data, uint8_t hop)
+void ipv6esp_make(module_t *mod, struct ip6_hdr *ip6, uint8_t *data, uint8_t hop, uint8_t time)
 {
     ipv6ext_fields_t *fields = (ipv6ext_fields_t *)mod->fields;
 
@@ -109,35 +115,20 @@ void ipv6esp_make(module_t *mod, struct ip6_hdr *ip6, uint8_t *data, uint8_t hop
     memcpy(data, fields->ext, 8);
     data += 8;
 
-    fields->mod.make(&fields->mod, ip6, data, hop);
+    fields->mod.make(&fields->mod, ip6, data, hop, time);
     data += fields->mod.length;
 
     /* make p2 eh */
     memcpy(data, fields->ext + 8, fields->ext_len - 8);
 }
 
-uint16_t ipv6ext_get_label(struct module_t *mod, const uint8_t *data, size_t data_len)
-{
-    /**
-        IPv6 extension headers have been processed before calling this function.
-    */
-    ipv6ext_fields_t *fields = (ipv6ext_fields_t *)mod->fields;
-    return fields->mod.get_label(&fields->mod, data, data_len);
-}
-
-uint16_t ipv6esp_get_label(struct module_t *mod, const uint8_t *data, size_t data_len)
+uint16_t ipv6esp_get_raw_mark(struct module_t *mod, const uint8_t *data, size_t data_len)
 {
     /**
         Skip ESP header (8 bytes)
     */
     ipv6ext_fields_t *fields = (ipv6ext_fields_t *)mod->fields;
-    return fields->mod.get_label(&fields->mod, data + 8, data_len - 8);
-}
-
-uint8_t ipv6ext_get_basic_protocol(module_t *mod)
-{
-    ipv6ext_fields_t *fields = (ipv6ext_fields_t *)mod->fields;
-    return fields->mod.get_basic_protocol(&fields->mod);
+    return fields->mod.get_raw_mark(&fields->mod, data + 8, data_len - 8);
 }
 
 // clang-format off
@@ -152,26 +143,25 @@ uint8_t ipv6ext_get_basic_protocol(module_t *mod)
     def_init,\
     def_free,\
     def_make,\
-    def_get_label\
+    def_get_mark\
 )\
-    uint8_t def_name##_ipv6ext_bytes[] = def_ext;                                                                      \
-    ipv6ext_fields_t def_name##_ipv6ext_fields = {                                                                     \
-        .mod = next_mod,                                                                                               \
-        .ext = def_name##_ipv6ext_bytes,                                                                               \
-        .ext_len = def_ext_len,                                                                                        \
-        .nh_off = def_nh_off,                                                                                          \
-    };                                                                                                                 \
-    module_t def_name = {                                                                                              \
-        .name = #def_name,                                                                                             \
-        .description = def_description,                                                                                \
-        .protocol = def_protocol,                                                                                      \
-        .init = &def_init,                                                                                             \
-        .get_desc = &ipv6ext_get_desc,                                                                                 \
-        .free = &def_free,                                                                                             \
-        .make = &def_make,                                                                                             \
-        .get_label = &def_get_label,                                                                                   \
-        .get_basic_protocol = &ipv6ext_get_basic_protocol,                                                                 \
-        .fields = &def_name##_ipv6ext_fields,                                                                          \
+    uint8_t def_name##_ipv6ext_bytes[] = def_ext;\
+    ipv6ext_fields_t def_name##_ipv6ext_fields = {\
+        .mod = next_mod,\
+        .ext = def_name##_ipv6ext_bytes,\
+        .ext_len = def_ext_len,\
+        .nh_off = def_nh_off,\
+    };\
+    module_t def_name = {\
+        .name = #def_name,\
+        .description = def_description,\
+        .protocol = def_protocol,\
+        .init = &def_init,\
+        .get_desc = &ipv6ext_get_desc,\
+        .free = &def_free,\
+        .make = &def_make,\
+        .get_raw_mark = &def_get_mark,\
+        .fields = &def_name##_ipv6ext_fields,\
     };
 
 #define DefIPv6ExtChainAll(\
@@ -185,7 +175,7 @@ uint8_t ipv6ext_get_basic_protocol(module_t *mod)
     def_init,\
     def_free,\
     def_make,\
-    def_get_label\
+    def_get_mark\
 )\
     DefIPv6ExtChain(\
         def_name##_icmpv6,\
@@ -198,7 +188,7 @@ uint8_t ipv6ext_get_basic_protocol(module_t *mod)
         def_init,\
         def_free,\
         def_make,\
-        def_get_label\
+        def_get_mark\
     )\
     DefIPv6ExtChain(\
         def_name##_tcp6,\
@@ -211,7 +201,7 @@ uint8_t ipv6ext_get_basic_protocol(module_t *mod)
         def_init,\
         def_free,\
         def_make,\
-        def_get_label)\
+        def_get_mark)\
     DefIPv6ExtChain(\
         def_name##_udp6,\
         def_description,\
@@ -223,7 +213,7 @@ uint8_t ipv6ext_get_basic_protocol(module_t *mod)
         def_init,\
         def_free,\
         def_make,\
-        def_get_label)\
+        def_get_mark)\
 
 /**
     Fragment header
@@ -239,7 +229,7 @@ DefIPv6ExtChainAll(
     ipv6ext_init,
     ipv6ext_free,
     ipv6ext_make,
-    ipv6ext_get_label
+    module_get_raw_mark
 )
 DefIPv6ExtChainAll(
     frag,
@@ -252,7 +242,7 @@ DefIPv6ExtChainAll(
     ipv6frag_init,
     ipv6ext_free,
     ipv6ext_make,
-    ipv6ext_get_label
+    module_get_raw_mark
 )
 
 /**
@@ -269,7 +259,7 @@ DefIPv6ExtChainAll(
     ipv6ext_init,
     ipv6ext_free,
     ipv6ext_make,
-    ipv6ext_get_label
+    module_get_raw_mark
 )
 
 /**
@@ -288,7 +278,7 @@ DefIPv6ExtChainAll(
     ipv6ext_init,
     ipv6ext_free,
     ipv6ro_make,
-    ipv6ext_get_label
+    module_get_raw_mark
 )
 DefIPv6ExtChainAll(
     ro2,
@@ -303,7 +293,7 @@ DefIPv6ExtChainAll(
     ipv6ext_init,
     ipv6ext_free,
     ipv6ro_make,
-    ipv6ext_get_label
+    module_get_raw_mark
 )
 DefIPv6ExtChainAll(
     ro4,
@@ -318,7 +308,7 @@ DefIPv6ExtChainAll(
     ipv6ext_init,
     ipv6ext_free,
     ipv6ro_make,
-    ipv6ext_get_label
+    module_get_raw_mark
 )
 DefIPv6ExtChainAll(
     ro127,
@@ -333,7 +323,7 @@ DefIPv6ExtChainAll(
     ipv6ext_init,
     ipv6ext_free,
     ipv6ro_make,
-    ipv6ext_get_label
+    module_get_raw_mark
 )
 
 /**
@@ -351,7 +341,7 @@ DefIPv6ExtChainAll(
     ipv6ext_init,
     ipv6ext_free,
     ipv6mh_make,
-    ipv6ext_get_label
+    module_get_raw_mark
 )
 
 /**
@@ -383,7 +373,7 @@ DefIPv6ExtChainAll(
     ipv6ext_free,
     // hip has the same checksum calculation as mh
     ipv6mh_make,
-    ipv6ext_get_label
+    module_get_raw_mark
 )
 
 /**
@@ -401,7 +391,7 @@ DefIPv6ExtChainAll(
     ipv6ext_init,
     ipv6ext_free,
     ipv6ext_make,
-    ipv6ext_get_label
+    module_get_raw_mark
 )
 
 /**
@@ -436,7 +426,7 @@ DefIPv6ExtChainAll(
     ipv6ext_init,
     ipv6ext_free,
     ipv6ext_make,
-    ipv6ext_get_label
+    module_get_raw_mark
 )
 
 
@@ -478,7 +468,7 @@ DefIPv6ExtChainAll(
     ipv6esp_init,
     ipv6ext_free,
     ipv6esp_make,
-    ipv6esp_get_label
+    ipv6esp_get_raw_mark
 )
 
 
@@ -499,9 +489,9 @@ DefIPv6ExtChainAll(
 extern "C" void load_ipv6ext_module()
 {
 #define add_ipv6ext_module_all(def_name)\
-    add_module(def_name##_icmpv6);\
-    add_module(def_name##_tcp6);\
-    add_module(def_name##_udp6);\
+    add_module(&def_name##_icmpv6);\
+    add_module(&def_name##_tcp6);\
+    add_module(&def_name##_udp6);\
 
 #define Use_eh(eh)\
     add_ipv6ext_module_all(eh)

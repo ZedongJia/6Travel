@@ -17,7 +17,6 @@ include_directories(${CMAKE_CURRENT_SOURCE_DIR})
 
 set(SOURCES_6TRA
     6travel.cpp
-    bucket.cpp
     capture.cpp
     cmdline.cpp
     conf.cpp

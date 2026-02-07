@@ -6,51 +6,24 @@
 #include <chrono>
 #include <cstddef>
 
-class ProbeScheduler
-{
-  private:
-    static std::chrono::microseconds sec_dur_;
-    /* progress bar */
-    size_t total_sent_;
-    size_t total_;
-    size_t curr_;
-    std::chrono::steady_clock::time_point fixed_st_tp_;
-    std::chrono::steady_clock::time_point report_tp_;
-    std::chrono::milliseconds fixed_report_intv_;
-
-    /* rate limit */
-    std::chrono::steady_clock::time_point rate_tp_;
-    int cpps_;
-    int psent_;
-
-  public:
-    /*
-     * @param total: total number of probes to send
-     * @param intv: fixed report interval (ms)
-     */
-    ProbeScheduler(int total, int intv);
-    void update_psent(int ncount = 1);
-    void report();
-    void update(int ncount = 1);
-    size_t get_total_sent() const
-    {
-        return total_sent_;
-    }
-};
-
 class ProbeController
 {
   private:
     Prober prober_;
     int batch_size_;
-    ProbeScheduler *scheduler_;
+    std::chrono::steady_clock::time_point start_time_;
+    std::chrono::steady_clock::time_point time_point_;
+    std::chrono::steady_clock::time_point now_;
+    std::chrono::milliseconds elapsed_ms_;
+    size_t pps_ = 0;
+    size_t total_done_ = 0;
+    size_t total_probe_ = 0;
 
-  private:
-    void wrap_probe_(const std::string &destination, int hop);
+    void wrap_probe_(const std::string &dst, struct module_t *mod, int hop);
+    void rate_limit();
 
   public:
     ProbeController();
-    void perform_pre_probe(const std::vector<std::string> &sample_addresses);
     void perform_probe(const std::vector<std::string> &addresses);
 };
 

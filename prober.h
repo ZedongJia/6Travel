@@ -13,7 +13,7 @@ class Prober
   public:
     Prober();
 
-    int send_probe(const std::string &destination, int hop);
+    int send_probe(const std::string &dst, struct module_t *mod, int hop);
 
   private:
     /* Socket */
@@ -21,6 +21,7 @@ class Prober
     struct in6_addr dst_in6_;
     struct sockaddr_ll sll_;
     uint8_t frame_[MAX_FRAME_SIZE];
+    uint32_t frame_len_;
     struct ip6_hdr *ip6_;
     uint8_t *ip6_payload_;
     int send_socket_;

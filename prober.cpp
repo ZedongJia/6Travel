@@ -44,13 +44,14 @@ Prober::Prober()
     sll_.sll_halen = ETH_ALEN;
 }
 
-int Prober::send_probe(const std::string &dst, int hop)
+int Prober::send_probe(const std::string &dst, struct module_t *mod, int hop)
 {
-    struct timeval sent_time;
-    gettimeofday(&sent_time, nullptr);
+    static struct mark_t mark;
+    static struct timeval sent_time;
 
-    /* add request */
-    ProbeContext::add_probe(dst, hop, sent_time);
+    /* init mark */
+    mark.hop = hop;
+    mark.mod_id = mod->id;
 
     memset(&dst_in6_, 0, sizeof(in6_addr));
     // transfer destination address to dest_addr
@@ -64,16 +65,27 @@ int Prober::send_probe(const std::string &dst, int hop)
     ip6_->ip6_flow = htonl(0x6 << 28 | 0 << 20 | Conf::flowid); // fixed flow label
     ip6_->ip6_dst = dst_in6_;
     ip6_->ip6_hlim = hop;
-    ip6_->ip6_plen = htons(Conf::mod->length);
-    ip6_->ip6_nxt = Conf::mod->protocol;
+    ip6_->ip6_plen = htons(mod->length);
+    ip6_->ip6_nxt = mod->protocol;
 
-    Conf::mod->make(Conf::mod, ip6_, ip6_payload_, hop);
+    frame_len_ = ETHER_HDR_LEN + sizeof(struct ip6_hdr) + mod->length;
 
-    uint16_t frame_len = ETHER_HDR_LEN + sizeof(struct ip6_hdr) + Conf::mod->length;
-
-    if (sendto(send_socket_, frame_, frame_len, 0, (struct sockaddr *)&sll_, sizeof(sll_)) < 0)
+    for (uint8_t i = 0; i < Conf::times; i++)
     {
-        fatal("%s: error: %s", __func__, strerror(errno));
+        /* set mark and make upper-layer */
+        mark.time = i;
+        mod->make(mod, ip6_, ip6_payload_, hop, i);
+
+        gettimeofday(&sent_time, nullptr);
+
+        /* add request */
+        ProbeContext::add_blank_resp(dst, &mark, sent_time);
+
+        if (sendto(send_socket_, frame_, frame_len_, 0, (struct sockaddr *)&sll_, sizeof(sll_)) < 0)
+        {
+            fatal("%s: error: %s", __func__, strerror(errno));
+        }
     }
+
     return 0;
 }

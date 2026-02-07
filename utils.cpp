@@ -1,12 +1,9 @@
 #include "utils.h"
-#include "conf.h"
-#include <algorithm>
 #include <arpa/inet.h>
 #include <cstdint>
 #include <cstring>
 #include <netinet/in.h>
 #include <netinet/ip6.h>
-#include <random>
 #include <unistd.h>
 
 bool check_root()
@@ -71,41 +68,6 @@ double tsdiff_ms(const struct timeval &end, const struct timeval &start)
     return diff;
 }
 
-std::vector<std::string> random_sample(const std::vector<std::string> &addresses, size_t count)
-{
-    std::vector<std::string> result;
-    if (addresses.empty() || count == 0)
-    {
-        return result;
-    }
-
-    // 如果请求数量大于等于地址总数，则返回所有地址
-    if (count >= addresses.size())
-    {
-        return addresses;
-    }
-
-    // 创建索引数组
-    std::vector<size_t> indices(addresses.size());
-    for (size_t i = 0; i < indices.size(); i++)
-    {
-        indices[i] = i;
-    }
-
-    // 使用随机设备生成随机序列
-    std::random_device rd;
-    std::mt19937 g(rd());
-    std::shuffle(indices.begin(), indices.end(), g);
-
-    // 根据打乱后的前count个索引选择地址
-    for (size_t i = 0; i < count; i++)
-    {
-        result.push_back(addresses[indices[i]]);
-    }
-
-    return result;
-}
-
 int ipv6_compress(std::string &origin_ip6)
 {
     static in6_addr ip6_addr;
@@ -125,20 +87,6 @@ int ipv6_compress(std::string &origin_ip6)
     }
     origin_ip6 = ip6;
     return 0;
-}
-uint16_t mklabel(uint8_t hop)
-{
-    return hop << 8 | Conf::flowid;
-}
-
-bool valabel(uint16_t fl)
-{
-    return Conf::flowid == (fl & 0xff);
-}
-
-uint8_t gethop(uint16_t fl)
-{
-    return (fl >> 8) & 0xff;
 }
 
 unsigned short compute_data(unsigned short start_cksum, unsigned short target_cksum)

@@ -4,6 +4,7 @@
 #include "modules/module.h"
 #include "utils.h"
 #include <arpa/inet.h>
+#include <csignal>
 #include <cstdint>
 #include <cstdio>
 #include <net/ethernet.h>
@@ -14,24 +15,24 @@
 #include <netinet/udp.h>
 #include <pcap/pcap.h>
 #include <pthread.h>
-#include <csignal>
 #include <unistd.h>
 
 pcap_t *AsyncSniffer::handle = nullptr;
 pthread_t AsyncSniffer::sniffer;
 
+struct module_t *AsyncSniffer::ul_mod;
+struct module_t *AsyncSniffer::esp_mod;
+
 void AsyncSniffer::start_capture()
 {
     char errbuf[PCAP_ERRBUF_SIZE];
 
-    // 打开指定网络接口进行数据包捕获
     handle = pcap_open_live(Conf::if_name.c_str(), BUFSIZ, 1, 1000, errbuf);
     if (handle == nullptr)
     {
         fatal("Failed to open pcap device: %s", errbuf);
     }
 
-    // 设置过滤器，只捕获IPv6数据包
     struct bpf_program fp;
     // char filter_exp[] = "ip6";
     char filter_exp[255];
@@ -53,6 +54,9 @@ void AsyncSniffer::start_capture()
     {
         fatal("Failed to create thread: %s", strerror(rc));
     }
+
+    ul_mod = module_ul_mod();
+    esp_mod = module_esp_mod();
 }
 
 void AsyncSniffer::stop_capture()
@@ -67,20 +71,20 @@ void *AsyncSniffer::capturing(void *data)
     return nullptr;
 }
 
-// pcap数据包处理回调函数
 void AsyncSniffer::packet_handler(u_char *user_data, const struct pcap_pkthdr *pkthdr, const u_char *packet)
 {
+    /*
+    Only receive specific upper-layer protocol and icmpv6 error message
+    */
     static const uint8_t *data;
     static size_t data_len;
 
     data = packet;
     data_len = pkthdr->len;
 
-    // 确保数据包足够长
     if (data_len < sizeof(struct ether_header) + sizeof(struct ip6_hdr))
         return;
 
-    // 跳过以太网头部
     data += sizeof(struct ether_header);
     data_len -= sizeof(struct ether_header);
 
@@ -90,7 +94,7 @@ void AsyncSniffer::packet_handler(u_char *user_data, const struct pcap_pkthdr *p
 
     if (ip6->ip6_nxt == IPPROTO_ICMPV6)
     {
-        // 确保数据包足够长
+        // icmpv6 echo reply or icmpv6 error message
         if (data_len < sizeof(struct icmp6_hdr))
             return;
 
@@ -100,9 +104,9 @@ void AsyncSniffer::packet_handler(u_char *user_data, const struct pcap_pkthdr *p
         switch (peek_icmp6->icmp6_type)
         {
         case ICMP6_ECHO_REPLY: {
-            if (Conf::mod->get_basic_protocol(Conf::mod) != IPPROTO_ICMPV6)
+            if (ul_mod->protocol != IPPROTO_ICMPV6)
                 return;
-            process_reply(ip6, Conf::mod->get_label(Conf::mod, data, data_len), pkthdr->ts);
+            process_reply(ip6, ul_mod->get_raw_mark(ul_mod, data, data_len), pkthdr->ts);
             break;
         }
         case ICMP6_DST_UNREACH:
@@ -121,9 +125,10 @@ void AsyncSniffer::packet_handler(u_char *user_data, const struct pcap_pkthdr *p
             break;
         }
     }
-    else if (ip6->ip6_nxt == Conf::mod->get_basic_protocol(Conf::mod))
+    else if (ip6->ip6_nxt == ul_mod->protocol)
     {
-        process_reply(ip6, Conf::mod->get_label(Conf::mod, data, data_len), pkthdr->ts);
+        // specific reply
+        process_reply(ip6, ul_mod->get_raw_mark(ul_mod, data, data_len), pkthdr->ts);
     }
 }
 
@@ -144,15 +149,14 @@ int skip_len(struct ip6_ext *ext, uint8_t nh)
 
 const uint8_t *skip_eh(const uint8_t *data, size_t *data_len, uint8_t *nh)
 {
-    debug("Try to find transport layer");
+    // debug("Parse protocol header {");
     static size_t len;
     static struct ip6_ext *ext;
-    debug("Current layer type: %u", *nh);
+    // debug("Protocol=%u,", *nh);
     while (true)
     {
         if (!is_eh(*nh))
         {
-            debug("%u is not an extension header, break", *nh);
             break;
         }
         ext = (struct ip6_ext *)data;
@@ -162,8 +166,9 @@ const uint8_t *skip_eh(const uint8_t *data, size_t *data_len, uint8_t *nh)
 
         /* new ext */
         *nh = ext->ip6e_nxt;
-        debug("Current layer type: %u", *nh);
+        // debug("Protocol=%u,", *nh);
     }
+    // debug("}");
     return data;
 }
 
@@ -172,8 +177,9 @@ void AsyncSniffer::process_icmp6_error_message(struct ip6_hdr *ip6, const uint8_
 {
     static struct icmp6_hdr *icmp6;
     static struct ip6_hdr *iperr6;
-    static uint8_t nh, hop, real_hop;
-    static uint32_t fl;
+    static uint8_t nh, real_hop;
+    static uint16_t raw_mark;
+    static struct mark_t *mark;
     static char src_ip6[INET6_ADDRSTRLEN], dst_ip6[INET6_ADDRSTRLEN];
 
     icmp6 = (struct icmp6_hdr *)data;
@@ -188,39 +194,52 @@ void AsyncSniffer::process_icmp6_error_message(struct ip6_hdr *ip6, const uint8_
 
     nh = iperr6->ip6_nxt;
     data = skip_eh(data, &data_len, &nh);
-    if (nh != IPPROTO_ESP && nh != Conf::mod->get_basic_protocol(Conf::mod))
+    if (nh == ul_mod->protocol)
+    {
+        raw_mark = ul_mod->get_raw_mark(ul_mod, data, data_len);
+    }
+    else if (nh == esp_mod->protocol)
+    {
+        raw_mark = esp_mod->get_raw_mark(esp_mod, data, data_len);
+    }
+    else
+    {
         return;
-    debug("Get inner packet (protocol: %u)", nh);
-    fl = Conf::mod->get_label(Conf::mod, data, data_len);
-    if (!valabel(fl))
+    }
+
+    if (raw_mark == 0)
+    {
         return;
+    }
+    mark = (struct mark_t *)&raw_mark;
 
     inet_ntop(AF_INET6, &ip6->ip6_src, src_ip6, INET6_ADDRSTRLEN);
     inet_ntop(AF_INET6, &iperr6->ip6_dst, dst_ip6, INET6_ADDRSTRLEN);
 
-    /* minus unused hops  */
-    hop = gethop(fl);
-    real_hop = hop - iperr6->ip6_hlim + 1;
-    if (hop > Conf::max_hop || hop < Conf::min_hop)
+    if (mark->hop > Conf::max_hop || mark->hop < Conf::min_hop)
         return;
+    /* minus unused hops  */
+    real_hop = mark->hop - iperr6->ip6_hlim + 1;
 
-    ProbeContext::update_probe(dst_ip6, hop, real_hop, src_ip6, icmp6->icmp6_type, icmp6->icmp6_code, recv_time);
+    ProbeContext::update_resp(dst_ip6, mark, real_hop, src_ip6, icmp6->icmp6_type, icmp6->icmp6_code, recv_time);
 }
 
-void AsyncSniffer::process_reply(struct ip6_hdr *ip6, uint32_t fl, struct timeval recv_time)
+void AsyncSniffer::process_reply(struct ip6_hdr *ip6, uint16_t raw_mark, struct timeval recv_time)
 {
     static char src_ip6[INET6_ADDRSTRLEN];
-    static uint8_t hop;
+    static struct mark_t *mark;
 
-    if (!valabel(fl))
+    if (raw_mark == 0)
+    {
         return;
+    }
+    mark = (struct mark_t *)&raw_mark;
 
     // source ip
     inet_ntop(AF_INET6, &ip6->ip6_src, src_ip6, INET6_ADDRSTRLEN);
 
-    hop = gethop(fl);
-    if (hop > Conf::max_hop || hop < Conf::min_hop)
+    if (mark->hop > Conf::max_hop || mark->hop < Conf::min_hop)
         return;
 
-    ProbeContext::update_probe(src_ip6, hop, hop, src_ip6, REPLY_TYPE, 0, recv_time);
+    ProbeContext::update_resp(src_ip6, mark, mark->hop, src_ip6, REPLY_TYPE, 0, recv_time);
 }

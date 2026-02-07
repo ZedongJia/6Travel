@@ -31,13 +31,15 @@ void udp6_init(module_t *mod, int dport)
     case 53: {
         udp_payload = dns_payload;
         udp_payload_len = dns_payload_len;
-        udp_label_off = 0;
+        udp_label_off = 1;
+        // 2 bytes
         break;
     }
     case 161: {
         udp_payload = snmpv3_payload;
         udp_payload_len = snmpv3_payload_len;
-        udp_label_off = 9;
+        udp_label_off = 10;
+        // 2 bytes
         break;
     }
     default:
@@ -47,8 +49,10 @@ void udp6_init(module_t *mod, int dport)
     mod->length = sizeof(struct udphdr) + udp_payload_len + ANNOTATION_LEN;
 }
 
-void udp6_make(module_t *mod, struct ip6_hdr *ip6, uint8_t *data, uint8_t hop)
+void udp6_make(module_t *mod, struct ip6_hdr *ip6, uint8_t *data, uint8_t hop, uint8_t time)
 {
+    static mark_t *mark;
+    static uint16_t *mark_raw;
     /* make udp header*/
     struct udphdr *udp6 = (struct udphdr *)data;
     data += sizeof(struct udphdr);
@@ -58,10 +62,16 @@ void udp6_make(module_t *mod, struct ip6_hdr *ip6, uint8_t *data, uint8_t hop)
     udp6->uh_dport = htons(mod->dport);
     udp6->uh_ulen = ntohs(mod->length);
 
-    /* make udp payload & label*/
+    /* make udp payload */
     memcpy(data, udp_payload, udp_payload_len);
-    uint16_t *label = (uint16_t *)(data + udp_label_off);
-    *label = htons(mklabel(hop));
+
+    // mark
+    mark_raw = (uint16_t *)(data + udp_label_off);
+    mark = (struct mark_t *)mark_raw;
+    mark->time = time;
+    mark->mod_id = mod->id;
+    mark->hop = hop;
+    *mark_raw = htons(*mark_raw);
     data += udp_payload_len;
 
     /* calculate checksum */
@@ -75,7 +85,7 @@ void udp6_make(module_t *mod, struct ip6_hdr *ip6, uint8_t *data, uint8_t hop)
     udp6->uh_sum = crafted_cksum;
 }
 
-uint16_t udp6_get_label(module_t *mod, const uint8_t *data, size_t data_len)
+uint16_t udp6_get_raw_mark(module_t *mod, const uint8_t *data, size_t data_len)
 {
     if (data_len < sizeof(struct udphdr) + udp_payload_len)
         return 0;
@@ -85,8 +95,8 @@ uint16_t udp6_get_label(module_t *mod, const uint8_t *data, size_t data_len)
     if (ntohs(udp6->uh_sport) != Conf::sport && ntohs(udp6->uh_dport) != Conf::sport)
         return 0;
 
-    uint16_t *label = (uint16_t *)(data + sizeof(struct udphdr) + udp_label_off);
-    return ntohs(*label);
+    uint16_t *mark_raw = (uint16_t *)(data + sizeof(struct udphdr) + udp_label_off);
+    return ntohs(*mark_raw);
 }
 
 module_t module_udp6 = {
@@ -97,12 +107,11 @@ module_t module_udp6 = {
     .get_desc = &module_get_desc,
     .free = &module_free,
     .make = &udp6_make,
-    .get_label = &udp6_get_label,
-    .get_basic_protocol = &module_get_basic_protocol,
+    .get_raw_mark = &udp6_get_raw_mark,
     .fields = NULL,
 };
 
 extern "C" void load_udp6_module()
 {
-    add_module(module_udp6);
+    add_module(&module_udp6);
 }

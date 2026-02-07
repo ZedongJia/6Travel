@@ -44,20 +44,20 @@ class Conf
     static bool src_ipv6_is_set;
     static bool src_mac_is_set;
     static bool gateway_mac_is_set;
-  
+
     /* probe info */
     static uint8_t min_hop;
     static uint8_t max_hop;
-    static int def_tk_cap;      // default token capacity
-    static int def_refill_intv; // default refill interval milliseconds
-    static int waiting_time;    // seconds
-    static int pps;             // packets per second
+
+    static int gap_time;     // ms
+    static int waiting_time; // ms
+    static int pps;          // packets per second
 
     /* input/output files */
     static std::vector<std::string> inlist;
     static std::ofstream outfile;
 
-    static module_t *mod;
+    static std::vector<module_t *> mods;
 
     /* identify flow*/
     static int flowid;
@@ -68,8 +68,11 @@ class Conf
     /* debug mode */
     static bool debug;
 
-    /* skip preprobe */
-    static bool skip_preprobe;
+    /* upper-layer protocol used */
+    static std::string ul_protocol;
+
+    /* number of probes */
+    static uint8_t times;
 };
 
 #endif // IFCONF_H

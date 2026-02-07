@@ -14,8 +14,9 @@ void tcp6_init(module_t *mod, int dport)
     mod->length = sizeof(struct tcphdr) + option_len + ANNOTATION_LEN;
 }
 
-void tcp6_make(module_t *mod, struct ip6_hdr *ip6, uint8_t *data, uint8_t hop)
+void tcp6_make(module_t *mod, struct ip6_hdr *ip6, uint8_t *data, uint8_t hop, uint8_t time)
 {
+    static mark_t *mark;
     /* make tcp header  */
     struct tcphdr *tcp6 = (struct tcphdr *)data;
     data += sizeof(struct tcphdr);
@@ -25,7 +26,15 @@ void tcp6_make(module_t *mod, struct ip6_hdr *ip6, uint8_t *data, uint8_t hop)
     tcp6->th_sport = htons(Conf::sport); // fixed port
     tcp6->th_dport = htons(mod->dport);
     tcp6->th_off = (sizeof(struct tcphdr) + option_len) / 4;
-    tcp6->th_seq = htonl(mklabel(hop)); // Sequence
+
+    // mark
+    mark = (struct mark_t *)&tcp6->th_seq;
+    mark->time = time;
+    mark->mod_id = mod->id;
+    mark->hop = hop;
+    tcp6->th_seq = htonl(tcp6->th_seq); // Sequence
+
+
     tcp6->th_win = htons(8192);
 
     /* make tcp options */
@@ -42,7 +51,7 @@ void tcp6_make(module_t *mod, struct ip6_hdr *ip6, uint8_t *data, uint8_t hop)
     tcp6->th_sum = crafted_cksum;
 }
 
-uint16_t tcp6_get_label(module_t *mod, const uint8_t *data, size_t data_len)
+uint16_t tcp6_get_raw_mark(module_t *mod, const uint8_t *data, size_t data_len)
 {
     if (data_len < sizeof(struct tcphdr))
         return 0;
@@ -83,12 +92,11 @@ module_t module_tcp6 = {
     .get_desc = &module_get_desc,
     .free = &module_free,
     .make = &tcp6_make,
-    .get_label = &tcp6_get_label,
-    .get_basic_protocol = &module_get_basic_protocol,
+    .get_raw_mark = &tcp6_get_raw_mark,
     .fields = NULL,
 };
 
 extern "C" void load_tcp6_module()
 {
-    add_module(module_tcp6);
+    add_module(&module_tcp6);
 }

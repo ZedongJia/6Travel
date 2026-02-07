@@ -1,154 +1,237 @@
 #include "context.h"
+#include "modules/module.h"
 #include "utils.h"
 #include <cassert>
-#include <cstddef>
+#include <chrono>
 #include <cstdint>
 #include <cstdlib>
 #include <netinet/icmp6.h>
 #include <sys/time.h>
 #include <sys/types.h>
-#include <vector>
 
-std::map<std::string, probe_stat> ProbeContext::dst_stats_;
+std::map<std::string, struct tgt_stat_t> ProbeContext::tgt_stats_;
 std::mutex ProbeContext::context_mutex_;
-std::vector<TokenBucket> ProbeContext::token_buckets_;
-#define BKT_HOP(hop) (hop - Conf::min_hop)
 
-void ProbeContext::add_probe(const std::string &dst, uint8_t hop, struct timeval send_ts)
+// clang-format off
+#define SENT    "\033[1;34mSent\033[0m"
+#define RECV    "\033[1;36mRecv\033[0m"
+#define TIMEOUT "\033[1;30mTimeout\033[0m"
+#define MOVE    "\033[1;37mMove\033[0m"
+#define CHECK   "\033[1;35mCheck\033[0m"
+// clang-format on
+
+void ProbeContext::add_blank_resp(const std::string &tgt, struct mark_t *mark, struct timeval send_ts)
 {
     std::lock_guard<std::mutex> lock(context_mutex_);
 
-    /* create new entry */
-    dst_stats_[dst].hists[hop] = {.ts = send_ts, .rtt = 0, .real_hop = 0, .type = UNSET, .code = 0};
+    /* ensure in `add_stat`  */
+    auto &probe_stat = tgt_stats_[tgt].probe_stats[mark->mod_id];
 
-    /* update current probing hop */
-    dst_stats_[dst].probe = hop;
-    debug("Sent <dst=%s, hop=%d, time=%.2fms>", dst.c_str(), hop, send_ts.tv_sec + send_ts.tv_usec / 1000.0);
+    /* create new hop-responses entry for once */
+    if (probe_stat.hop_resps.find(mark->hop) == probe_stat.hop_resps.end())
+    {
+        probe_stat.hop_resps[mark->hop] = {.resps = {}, .has_resp = false};
+        /* update current probing hop */
+        probe_stat.probe = mark->hop;
+    }
+
+    auto &hop_resps = probe_stat.hop_resps[mark->hop];
+
+    /* make the response for nth */
+    hop_resps.resps[mark->time] = {.ts = send_ts, .rtt = 0, .real_hop = 0, .type = UNSET, .code = 0};
+
+    /* point to this response */
+    hop_resps.resp_ptr = &hop_resps.resps[mark->time];
+
+    debug("%s {"
+          "\n\ttgt=%s,"
+          "\n\ttime=%u,"
+          "\n\tmod=%s,"
+          "\n\thop=%u,"
+          "\n\tts=%.6f"
+          "\n\t}",
+          SENT, tgt.c_str(), mark->time, Reg_mod_names[mark->mod_id], mark->hop,
+          send_ts.tv_sec + send_ts.tv_usec / 1000000.0);
 }
 
-void ProbeContext::update_probe(const std::string &pdst, uint8_t hop, uint8_t real_hop, const std::string sender,
-                                uint8_t icmp_type, uint8_t icmp_code, struct timeval recv_ts)
+void ProbeContext::update_resp(const std::string &tgt, struct mark_t *mark, uint8_t real_hop, const std::string sender,
+                               uint8_t resp_type, uint8_t resp_code, struct timeval recv_ts)
 {
     std::lock_guard<std::mutex> lock(context_mutex_);
 
-    /* acquire dst stat */
-    if (dst_stats_.find(pdst) == dst_stats_.end())
+    /* acquire tgt stat */
+    if (tgt_stats_.find(tgt) == tgt_stats_.end())
         return;
-    auto &stat = dst_stats_[pdst];
+    auto &probe_stats = tgt_stats_[tgt].probe_stats;
+
+    /* acquire tgt mod */
+    if (probe_stats.find(mark->mod_id) == probe_stats.end())
+        return;
+    auto &probe_stat = probe_stats[mark->mod_id];
 
     /* acquire info */
-    if (stat.hists.find(hop) == stat.hists.end())
+    if (probe_stat.hop_resps.find(mark->hop) == probe_stat.hop_resps.end())
         return;
-    auto &info = stat.hists[hop];
+    auto &resp_stat = probe_stat.hop_resps[mark->hop];
+
+    /* if already have response, drop it */
+    if (resp_stat.has_resp)
+        return;
+
+    auto &resp = resp_stat.resps[mark->time];
 
     /* check duplicate response? */
-    if (info.type != UNSET)
+    if (resp.type != UNSET)
         return;
 
     /* check rtt*/
-    auto rtt = tsdiff_ms(recv_ts, info.ts);
+    auto rtt = tsdiff_ms(recv_ts, resp.ts);
+
     // unvalid response, drop it
-    if (rtt / 1000 > Conf::waiting_time)
+    if (rtt > Conf::waiting_time)
         return;
 
-    if (icmp_type != ICMP6_TIME_EXCEEDED or real_hop != hop)
+    if (resp_type != ICMP6_TIME_EXCEEDED or real_hop != mark->hop)
     {
         // DU / PP / PTB / TE (loop)
-        stat.is_done = true;
-        stat.ret = hop;
+        probe_stat.is_done = true;
+        probe_stat.ret = mark->hop;
     }
 
-    info.sender = sender;
-    info.type = icmp_type;
-    info.code = icmp_code;
-    info.real_hop = real_hop;
-    info.rtt = rtt;
-    debug("Recv <type=%d, from=%s, orgin-dst=%s, hop=%d(%d), rtt=%.2fms}", int(icmp_type), sender.c_str(), pdst.c_str(),
-          real_hop, hop, info.rtt);
+    // bind response
+    resp_stat.has_resp = true;
+    resp_stat.resp_ptr = &resp;
+
+    resp.sender = sender;
+    resp.type = resp_type;
+    resp.code = resp_code;
+    resp.real_hop = real_hop;
+    resp.rtt = rtt;
+    debug("%s {"
+          "\n\ttype=%u,"
+          "\n\tfrom=%s,"
+          "\n\torgin-tgt=%s,"
+          "\n\ttime=%u,"
+          "\n\tmod=%s,"
+          "\n\thop=%u(%u),"
+          "\n\trtt=%.2fms"
+          "\n\t}",
+          RECV, resp_type, sender.c_str(), tgt.c_str(), mark->time, Reg_mod_names[mark->mod_id], mark->hop, real_hop,
+          resp.rtt);
 }
 
-enum probe_action_t ProbeContext::pruning(const std::string &dst)
+enum probe_action_t ProbeContext::pruning(const std::string &tgt, uint8_t mod_id)
 {
     std::lock_guard<std::mutex> lock(context_mutex_);
-    auto &stat = dst_stats_[dst];
-    auto &hists = dst_stats_[dst].hists;
-    auto &pinfo = hists[stat.probe];
+    auto &tgt_stat = tgt_stats_[tgt];
+    auto &probe_stat = tgt_stat.probe_stats[mod_id];
+    auto &hop_resps = probe_stat.hop_resps;
 
-    /* check done? */
-    if (stat.is_done)
+    /* skip the empty case */
+    if (hop_resps.empty())
     {
-        return PA_WRITE;
-    }
-
-    /* not done */
-
-    /* check whether probe reseted or not */
-    if (stat.probe == 0)
-    {
+        tgt_stat.last_sent = std::chrono::steady_clock::now();
         return PA_PROBE;
     }
 
-    /* probe != 0 */
+    auto &presp = hop_resps[probe_stat.probe];
+
+    /* check done? */
+    if (probe_stat.is_done)
+        return PA_WRITE;
+
+    /* check timepoint */
+    if (std::chrono::duration_cast<std::chrono::milliseconds>(std::chrono::steady_clock::now() - tgt_stat.last_sent)
+            .count() < Conf::gap_time)
+        return PA_PASS;
+
+    /* check whether probe reseted or not */
+    if (probe_stat.probe == 0)
+    {
+        /* update last sent */
+        tgt_stat.last_sent = std::chrono::steady_clock::now();
+        return PA_PROBE;
+    }
 
     /* check response? */
-    if (pinfo.real_hop == UNSET)
+    if (!presp.has_resp)
     {
         /* update time out */
         struct timeval now;
         gettimeofday(&now, nullptr);
-        double duration = tsdiff_ms(now, pinfo.ts) / 1000;
+        double duration = tsdiff_ms(now, presp.resp_ptr->ts);
         if (duration >= Conf::waiting_time)
         {
             /* Timeout */
-            pinfo.type = TIMEOUT_TYPE;
+            presp.has_resp = true;
+            presp.resp_ptr->type = TIMEOUT_TYPE;
+            debug("%s {"
+                  "\n\ttgt=%s,"
+                  "\n\tmod=%s,"
+                  "\n\thop=%d,"
+                  "\n\t}",
+                  TIMEOUT, tgt.c_str(), Reg_mod_names[mod_id], probe_stat.probe);
         }
         else
-        {
             /* waiting */
-            return PA_SKIP;
-        }
+            return PA_PASS;
     }
 
     /* we have the response here */
-
-    if (pinfo.type == TIMEOUT_TYPE)
-    {
-        debug("Timeout at hop %d", stat.probe);
-        /* high move */
-        while (hists.find(stat.high) != hists.end() && (hists[stat.high].type != UNSET) && stat.high >= stat.low)
-        {
-            debug("%s MOVE high ptr %d->%d", dst.c_str(), stat.high, stat.high - 1);
-            stat.high--;
-            stat.probe = 0;
-        }
-
-        /* low move */
-        while (hists.find(stat.low) != hists.end() && (hists[stat.low].type != UNSET) && stat.high >= stat.low)
-        {
-            debug("%s MOVE low ptr %d->%d", dst.c_str(), stat.low, stat.low + 1);
-            stat.low++;
-            stat.probe = 0;
-        }
-    }
-    else if (pinfo.type == ICMP6_TIME_EXCEEDED)
+    if (presp.resp_ptr->type == ICMP6_TIME_EXCEEDED)
     {
         /* move low pointer */
-        debug("%s MOVE low ptr %d->%d", dst.c_str(), stat.low, stat.probe + 1);
-        stat.low = stat.probe + 1;
-        stat.ret = stat.probe;
-        stat.probe = 0;
+        debug("%s {"
+              "\n\taddr=%s,"
+              "\n\tmod=%s,"
+              "\n\tlow ptr=%d->%d,"
+              "\n\t}",
+              MOVE, tgt.c_str(), Reg_mod_names[mod_id], probe_stat.low, probe_stat.probe + 1);
+        probe_stat.low = probe_stat.probe + 1;
+        probe_stat.ret = probe_stat.probe;
+        probe_stat.probe = 0;
     }
-    else
+
+    /* high move */
+    while (hop_resps.find(probe_stat.high) != hop_resps.end() && hop_resps[probe_stat.high].has_resp &&
+           probe_stat.high >= probe_stat.low)
     {
-        fatal("Failed to prune, unexpected probe_info type");
+        /* move high pointer */
+        debug("%s {"
+              "\n\taddr=%s,"
+              "\n\tmod=%s,"
+              "\n\thigh ptr=%d->%d,"
+              "\n\t}",
+              MOVE, tgt.c_str(), Reg_mod_names[mod_id], probe_stat.high, probe_stat.high - 1);
+        probe_stat.high--;
+        probe_stat.probe = 0;
+    }
+
+    /* low move */
+    while (hop_resps.find(probe_stat.low) != hop_resps.end() && hop_resps[probe_stat.low].has_resp &&
+           probe_stat.high >= probe_stat.low)
+    {
+        /* move low pointer */
+        debug("%s {"
+              "\n\taddr=%s,"
+              "\n\tmod=%s,"
+              "\n\tlow ptr=%d->%d,"
+              "\n\t}",
+              MOVE, tgt.c_str(), Reg_mod_names[mod_id], probe_stat.low, probe_stat.low + 1);
+        probe_stat.low++;
+        probe_stat.probe = 0;
     }
 
     /* out of scope */
-    if (stat.low > stat.high)
+    if (probe_stat.low > probe_stat.high)
     {
+        // BUG 1: should set is_done to true
+        probe_stat.is_done = true;
         return PA_WRITE;
     }
 
+    /* update last sent */
+    tgt_stat.last_sent = std::chrono::steady_clock::now();
     return PA_PROBE;
 }
 
@@ -157,181 +240,132 @@ static uint8_t getmid(uint8_t left, uint8_t right)
     return (left + right) / 2 + (left + right) % 2;
 }
 
-uint8_t ProbeContext::searching(const std::string &dst)
+uint8_t ProbeContext::searching(const std::string &tgt, uint8_t mod_id)
 {
-    /**
-    binary search + random search
-    */
     std::lock_guard<std::mutex> lock(context_mutex_);
+    auto &probe_stat = tgt_stats_[tgt].probe_stats[mod_id];
     uint8_t next_hop = 0;
-    uint8_t &probe = dst_stats_[dst].probe, &low = dst_stats_[dst].low, &high = dst_stats_[dst].high;
-    auto &hists = dst_stats_[dst].hists;
+    uint8_t &probe = probe_stat.probe, &low = probe_stat.low, &high = probe_stat.high;
+    auto &hop_resps = probe_stat.hop_resps;
+
+    /* for the first probe */
+    if (hop_resps.empty())
+    {
+        // end-to-end
+        next_hop = probe_stat.high;
+        return next_hop;
+    }
+
+    /* define vars */
+    uint8_t right;
 
     /* probe will never be low or high here */
     assert(probe != high);
     assert(probe != low);
 
-    /* define vars */
-    uint8_t left, right;
-    size_t ltoks, rtoks, tok_sum;
-
-    /* init probe */
+    /* find the last responsive node */
     if (probe != 0)
     {
         // span
-        left = getmid(low, probe - 1);
         right = getmid(probe + 1, high);
-        debug("%s Search left:(%d,%d,%d) right:(%d,%d,%d)", dst.c_str(), low, left, probe - 1, probe + 1, right, high);
+        debug("%s {"
+              "\n\taddr=%s,"
+              "\n\tmod=%s,"
+              "\n\trange=[%d,%d],"
+              "\n\tchoose=%d,"
+              "\n\t}",
+              CHECK, tgt.c_str(), Reg_mod_names[mod_id], probe + 1, high, right);
     }
     else
     {
         // init probe
-        left = right = getmid(low, high);
-        debug("%s Search left=right:(%d,%d,%d)", dst.c_str(), low, left, high);
+        right = getmid(low, high);
+        debug("%s {"
+              "\n\taddr=%s,"
+              "\n\tmod=%s,"
+              "\n\trange=[%d,%d],"
+              "\n\tchoose=%d,"
+              "\n\t}",
+              CHECK, tgt.c_str(), Reg_mod_names[mod_id], low, high, right);
     }
 
-    while (true)
+    while (right <= high)
     {
-        bool lavail = is_avail_(hists, left), ravail = is_avail_(hists, right);
-        debug("left lavail: %d, right avail: %d", lavail, ravail);
-        if (lavail && ravail)
+        if (hop_resps.find(right) == hop_resps.end())
         {
-            // (at least) left == 1 right == 1
-            ltoks = get_bucket_tokens_(left);
-            rtoks = get_bucket_tokens_(right);
-            tok_sum = ltoks + rtoks;
-            if (rand() % tok_sum < ltoks)
-                next_hop = left;
-            else
-                next_hop = right;
-            consume_token_(next_hop);
-            debug("%s CHOOSE: %d (ltoken:%ld, rtoken:%ld)", dst.c_str(), next_hop, ltoks, rtoks);
+            // probe it
+            next_hop = right;
             break;
-        }
-        else if (!lavail && !ravail)
-        {
-            if (left == low || right == high)
-            {
-                // restart (for load balance)
-                probe = 0;
-                next_hop = 0;
-                debug("%s REACH BOUNDARY", dst.c_str());
-                break;
-            }
-            else
-            {
-                // force to choose right to trigger pruning
-                next_hop = right;
-                debug("%s CHOOSE SEARCH: %d (want to hit high)", dst.c_str(), next_hop);
-            }
-            // choose next left and right
-            left = getmid(low, next_hop - 1);
-            right = getmid(next_hop + 1, high);
-            debug("%s Search left:(%d,%d,%d) right:(%d,%d,%d)", dst.c_str(), low, left, next_hop - 1, next_hop + 1,
-                  right, high);
         }
         else
         {
-            if (lavail)
-            {
-                next_hop = left;
-                debug("%s CHOOSE: %d (left avail)", dst.c_str(), next_hop);
-            }
-            else
-            {
-                next_hop = right;
-                debug("%s CHOOSE: %d (right avail)", dst.c_str(), next_hop);
-            }
-            consume_token_(next_hop);
-            break;
+            // find next
+            debug("%s {"
+                  "\n\taddr=%s,"
+                  "\n\tmod=%s,"
+                  "\n\trange=[%d,%d],"
+                  "\n\tchoose=%d,"
+                  "\n\t}",
+                  CHECK, tgt.c_str(), Reg_mod_names[mod_id], right + 1, high, getmid(right + 1, high));
+            right = getmid(right + 1, high);
         }
     }
 
     return next_hop;
 }
 
-void ProbeContext::add_status(const std::string &dst)
+void ProbeContext::add_tgt(const std::string &tgt)
 {
     std::lock_guard<std::mutex> lock(context_mutex_);
 
     /* added for the first time */
-    assert(dst_stats_.find(dst) == dst_stats_.end());
+    assert(tgt_stats_.find(tgt) == tgt_stats_.end());
 
-    // create new entry
-    dst_stats_[dst] = {
-        .probe = 0,
-        .ret = 0,
-        .low = Conf::min_hop,
-        .high = Conf::max_hop,
-        .is_done = false,
-    };
+    /* create target entry */
+    tgt_stats_[tgt] = {.last_sent = std::chrono::steady_clock::now()};
+
+    for (auto &mod : Conf::mods)
+    {
+        /* create module probe entry */
+        tgt_stats_[tgt].probe_stats[mod->id] = {
+            .probe = 0,
+            .ret = 0,
+            .low = Conf::min_hop,
+            .high = Conf::max_hop,
+            .is_done = false,
+        };
+    }
 }
 
-void ProbeContext::erase_status(const std::string &dst)
+void ProbeContext::erase_tgt(const std::string &tgt)
 {
+    // TODO: here
     /**
     1. low  > high => write low -1
     2. low <= high => write probe
     write to file
     */
     std::lock_guard<std::mutex> lock(context_mutex_);
-    auto &stat = dst_stats_[dst];
-    Conf::outfile << dst << ",";
+    auto &stat = tgt_stats_[tgt];
+    Conf::outfile << tgt << ",";
 
-    if (stat.ret == 0)
+    if (Conf::mods.size() > 2)
     {
-        /* no trace */
-        Conf::outfile << -1 << "," << "*" << "," << -1 << "," << -1 << "," << 0 << std::endl;
+        /* validate whether the path changed or not */
+        struct module_t *baseline_mod = *Conf::mods.begin();
+        struct module_t *validate_mod = *Conf::mods.end();
     }
-    else
-    {
-        auto &info = stat.hists[stat.ret];
-        Conf::outfile << (int)info.real_hop << "," << info.sender << "," << (int)info.type << "," << (int)info.code
-                      << "," << info.rtt << std::endl;
-    }
-    dst_stats_.erase(dst);
-}
 
-void ProbeContext::clear()
-{
-    std::lock_guard<std::mutex> lock(context_mutex_);
-    dst_stats_.clear();
-}
-
-/* token buckets */
-void ProbeContext::init_token_buckets()
-{
-    // 为每一跳创建令牌桶，默认容量为10
-    token_buckets_.clear();
-    for (int i = Conf::min_hop; i <= Conf::max_hop; i++)
-    {
-        token_buckets_.push_back(TokenBucket(Conf::def_tk_cap, std::chrono::milliseconds(Conf::def_refill_intv)));
-    }
-}
-
-void ProbeContext::update_token_bucket(int hop, int capacity)
-{
-    TokenBucket &bucket = token_buckets_[BKT_HOP(hop)];
-    info("Token bucket(hop %d) resize %zu->%d", hop, bucket.get_capacity(), capacity);
-    bucket.reset_capacity(capacity);
-}
-
-bool ProbeContext::is_avail_(std::map<uint8_t, probe_info> hists, int hop)
-{
-    return (hists.find(hop) == hists.end()) && can_consume_token_(hop);
-}
-
-bool ProbeContext::can_consume_token_(int hop)
-{
-    return token_buckets_[BKT_HOP(hop)].can_consume();
-}
-
-bool ProbeContext::consume_token_(int hop)
-{
-    return token_buckets_[BKT_HOP(hop)].consume();
-}
-
-size_t ProbeContext::get_bucket_tokens_(int hop)
-{
-    return token_buckets_[BKT_HOP(hop)].get_tokens();
+    // if (stat.ret == 0)
+    // {
+    //     /* no trace */
+    //     Conf::outfile << -1 << "," << "*" << "," << -1 << "," << -1 << "," << 0 << std::endl;
+    // }
+    // else
+    // {
+    //     auto &info = stat.hop_resps[stat.ret];
+    //     Conf::outfile << (int)info.real_hop << "," << info.sender << "," << (int)info.type << "," << (int)info.code
+    //                   << "," << info.rtt << std::endl;
+    // }
+    tgt_stats_.erase(tgt);
 }

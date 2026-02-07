@@ -7,8 +7,9 @@ void icmpv6_init(module_t *mod, int dport)
     mod->length = sizeof(struct icmp6_hdr) + ANNOTATION_LEN;
 }
 
-void icmpv6_make(module_t *mod, struct ip6_hdr *ip6, uint8_t *data, uint8_t hop)
+void icmpv6_make(module_t *mod, struct ip6_hdr *ip6, uint8_t *data, uint8_t hop, uint8_t time)
 {
+    static mark_t *mark;
     struct icmp6_hdr *icmp6 = (struct icmp6_hdr *)data;
     data += sizeof(struct icmp6_hdr);
 
@@ -17,7 +18,13 @@ void icmpv6_make(module_t *mod, struct ip6_hdr *ip6, uint8_t *data, uint8_t hop)
     icmp6->icmp6_code = 0;
     icmp6->icmp6_id = htons(Conf::sport); // fixed ID
 
-    icmp6->icmp6_seq = htons(mklabel(hop)); // Sequence
+    // mark the packet
+    mark = (struct mark_t *)&icmp6->icmp6_seq;
+    mark->time = time;
+    mark->mod_id = mod->id;
+    mark->hop = hop;
+    icmp6->icmp6_seq = htons(icmp6->icmp6_seq); // Sequence
+
     icmp6->icmp6_cksum = 0;
     icmp6->icmp6_cksum = p_cksum(ip6, IPPROTO_ICMPV6, (uint8_t *)icmp6, mod->length);
 
@@ -28,7 +35,7 @@ void icmpv6_make(module_t *mod, struct ip6_hdr *ip6, uint8_t *data, uint8_t hop)
     icmp6->icmp6_cksum = crafted_cksum;
 }
 
-uint16_t icmpv6_get_label(module_t *mod, const uint8_t *data, size_t data_len)
+uint16_t icmpv6_get_raw_mark(module_t *mod, const uint8_t *data, size_t data_len)
 {
     if (data_len < sizeof(struct icmp6_hdr))
         return 0;
@@ -49,11 +56,10 @@ module_t module_icmpv6 = {
     .get_desc = &module_get_desc,
     .free = &module_free,
     .make = &icmpv6_make,
-    .get_label = &icmpv6_get_label,
-    .get_basic_protocol = &module_get_basic_protocol,
+    .get_raw_mark = &icmpv6_get_raw_mark,
     .fields = NULL,
 };
 extern "C" void load_icmpv6_module()
 {
-    add_module(module_icmpv6);
+    add_module(&module_icmpv6);
 }

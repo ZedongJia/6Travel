@@ -1,4 +1,4 @@
-# 6Travel2 - Find out the last responsive node on the path for the large-scale network diagnosis!
+# 6Travel - Find out the last responsive node on the path for the large-scale network diagnosis!
 
 > Are IPv6 Extension Headers Reliable?
 

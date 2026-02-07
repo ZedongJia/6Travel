@@ -9,8 +9,10 @@
 #include <netinet/icmp6.h>
 #include <netpacket/packet.h>
 #include <sstream>
+#include <string>
 #include <sys/ioctl.h>
 #include <unistd.h>
+#include <vector>
 
 /* interface info */
 std::string Conf::if_name;
@@ -27,24 +29,26 @@ bool Conf::gateway_mac_is_set = false;
 uint8_t Conf::min_hop = 1;
 uint8_t Conf::max_hop = 15;
 
-int Conf::def_tk_cap = 1;         // default token capacity
-int Conf::def_refill_intv = 1000; // default refill interval milliseconds
-int Conf::waiting_time = 5;       // seconds
-int Conf::pps = 10;               // packets per second
+int Conf::gap_time = 1000;     // ms
+int Conf::waiting_time = 5000; // ms
+int Conf::pps = 10;            // packets per second
 
 /* input/output files */
 std::vector<std::string> Conf::inlist; // 输入探测地址
 std::ofstream Conf::outfile;           // 默认输出文件
 bool Conf::debug = false;
-bool Conf::skip_preprobe = false; // 默认不跳过预探测
 
 /* default pmod */
-module_t *Conf::mod = nullptr;
+std::vector<module_t *> Conf::mods;
 
 /* identify flow*/
-int Conf::flowid;
+int Conf::flowid = 0x08154C;
 
 int Conf::sport = 54321;
+
+std::string Conf::ul_protocol;
+
+uint8_t Conf::times = 3;
 
 int Conf::auto_configure_if(const std::string &interfaceName)
 {
@@ -56,7 +60,9 @@ int Conf::auto_configure_if(const std::string &interfaceName)
         if (get_src_ipv6() < 0)
             return -1;
         info("Auto configure IPv6 address: %s", src_ip6);
-    } else {
+    }
+    else
+    {
         info("Source IPv6 address: %s", src_ip6);
     }
 
@@ -65,7 +71,9 @@ int Conf::auto_configure_if(const std::string &interfaceName)
         if (get_src_mac() < 0)
             return -1;
         info("Auto configure source MAC address: %s", print_mac_addr(src_mac).c_str());
-    } else {
+    }
+    else
+    {
         info("Source MAC address: %s", print_mac_addr(src_mac).c_str());
     }
 
@@ -77,7 +85,9 @@ int Conf::auto_configure_if(const std::string &interfaceName)
         if (get_gateway_mac() < 0)
             return -1;
         info("Auto confiure gateway MAC address: %s", print_mac_addr(gateway_mac).c_str());
-    } else {
+    }
+    else
+    {
         info("Gateway MAC address: %s", print_mac_addr(gateway_mac).c_str());
     }
     return 0;

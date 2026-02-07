@@ -11,14 +11,14 @@
 #define warn(x...)                                                                                                     \
     do                                                                                                                 \
     {                                                                                                                  \
-        fprintf(stderr, "\033[33m[Warning] \033[0m");                                                                  \
+        fprintf(stderr, "\033[1;33m[Warning] \033[0m");                                                                \
         fprintf(stderr, x);                                                                                            \
         fprintf(stderr, "\n");                                                                                         \
     } while (0)
 #define fatal(x...)                                                                                                    \
     do                                                                                                                 \
     {                                                                                                                  \
-        fprintf(stderr, "\033[31m[Error] \033[0m");                                                                    \
+        fprintf(stderr, "\033[1;31m[Error] \033[0m");                                                                  \
         fprintf(stderr, x);                                                                                            \
         fprintf(stderr, "\n");                                                                                         \
         exit(-1);                                                                                                      \
@@ -27,7 +27,7 @@
 #define info(x...)                                                                                                     \
     do                                                                                                                 \
     {                                                                                                                  \
-        fprintf(stdout, "\033[32m[INFO] \033[0m");                                                                     \
+        fprintf(stdout, "\033[1;32m[INFO] \033[0m");                                                                   \
         fprintf(stdout, x);                                                                                            \
         fprintf(stdout, "\n");                                                                                         \
     } while (0)
@@ -37,7 +37,7 @@
     {                                                                                                                  \
         if (Conf::debug)                                                                                               \
         {                                                                                                              \
-            fprintf(stdout, "\033[37m[DEBUG] \033[0m");                                                                \
+            fprintf(stdout, "\033[1;37m[DEBUG] \033[0m");                                                              \
             fprintf(stdout, x);                                                                                        \
             fprintf(stdout, "\n");                                                                                     \
         }                                                                                                              \
@@ -50,12 +50,12 @@ unsigned short compute_data(unsigned short start_cksum, unsigned short target_ck
 
 double tsdiff_ms(const struct timeval &end, const struct timeval &start);
 
-std::vector<std::string> random_sample(const std::vector<std::string> &addresses, size_t count);
-
 int ipv6_compress(std::string &origin_ip6);
 
-uint16_t mklabel(uint8_t hop);
-bool valabel(uint16_t fl);
-uint8_t gethop(uint16_t fl);
-
+struct mark_t
+{
+    uint8_t time : 2;
+    uint8_t mod_id : 6;
+    uint8_t hop;
+};
 #endif
