@@ -170,7 +170,6 @@ int CommandLineParser::parse(int argc, char *argv[])
             {
                 fatal("Cannot open output file: %s", optarg);
             }
-            Conf::outfile << "dst,hop,from,type,code,rtt" << std::endl;
             break;
         }
         case 'l': {
@@ -289,6 +288,22 @@ int CommandLineParser::parse(int argc, char *argv[])
         Conf::mods.push_back(&comp_mod);
         debug("Loaded module: <%u, %s>", comp_mod.id, comp_mod.name);
     }
+
+    // output the header
+    /* print hop,sender,type,code,rtt */
+    Conf::outfile << "tgt";
+    for (auto &mod : Conf::mods)
+    {
+        if (mod->id == (*Conf::mods.rbegin())->id)
+            continue;
+        /* no trace */
+        Conf::outfile << "," << mod->name << "_hop"
+                      << "," << mod->name << "_sender"
+                      << "," << mod->name << "_type"
+                      << "," << mod->name << "_code"
+                      << "," << mod->name << "_rtt";
+    }
+    Conf::outfile << std::endl;
 
     return 0;
 }

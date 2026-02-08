@@ -95,8 +95,8 @@ void ProbeContext::update_resp(const std::string &tgt, struct mark_t *mark, uint
     {
         // DU / PP / PTB / TE (loop)
         probe_stat.is_done = true;
-        probe_stat.ret = mark->hop;
     }
+    probe_stat.ret = mark->hop;
 
     // bind response
     resp_stat.has_resp = true;
@@ -126,15 +126,11 @@ enum probe_action_t ProbeContext::pruning(const std::string &tgt, uint8_t mod_id
     auto &tgt_stat = tgt_stats_[tgt];
     auto &probe_stat = tgt_stat.probe_stats[mod_id];
     auto &hop_resps = probe_stat.hop_resps;
+    auto &presp = hop_resps[probe_stat.probe];
 
     /* skip the empty case */
     if (hop_resps.empty())
-    {
-        tgt_stat.last_sent = std::chrono::steady_clock::now();
-        return PA_PROBE;
-    }
-
-    auto &presp = hop_resps[probe_stat.probe];
+        goto label_probe;
 
     /* check done? */
     if (probe_stat.is_done)
@@ -147,11 +143,7 @@ enum probe_action_t ProbeContext::pruning(const std::string &tgt, uint8_t mod_id
 
     /* check whether probe reseted or not */
     if (probe_stat.probe == 0)
-    {
-        /* update last sent */
-        tgt_stat.last_sent = std::chrono::steady_clock::now();
-        return PA_PROBE;
-    }
+        goto label_probe;
 
     /* check response? */
     if (!presp.has_resp)
@@ -188,7 +180,7 @@ enum probe_action_t ProbeContext::pruning(const std::string &tgt, uint8_t mod_id
               "\n\t}",
               MOVE, tgt.c_str(), Reg_mod_names[mod_id], probe_stat.low, probe_stat.probe + 1);
         probe_stat.low = probe_stat.probe + 1;
-        probe_stat.ret = probe_stat.probe;
+        // probe_stat.ret = probe_stat.probe;
         probe_stat.probe = 0;
     }
 
@@ -230,6 +222,7 @@ enum probe_action_t ProbeContext::pruning(const std::string &tgt, uint8_t mod_id
         return PA_WRITE;
     }
 
+label_probe:
     /* update last sent */
     tgt_stat.last_sent = std::chrono::steady_clock::now();
     return PA_PROBE;
@@ -339,33 +332,50 @@ void ProbeContext::add_tgt(const std::string &tgt)
 
 void ProbeContext::erase_tgt(const std::string &tgt)
 {
-    // TODO: here
-    /**
-    1. low  > high => write low -1
-    2. low <= high => write probe
-    write to file
-    */
     std::lock_guard<std::mutex> lock(context_mutex_);
     auto &stat = tgt_stats_[tgt];
-    Conf::outfile << tgt << ",";
+    Conf::outfile << tgt;
 
     if (Conf::mods.size() > 2)
     {
         /* validate whether the path changed or not */
-        struct module_t *baseline_mod = *Conf::mods.begin();
-        struct module_t *validate_mod = *Conf::mods.end();
+        struct probe_stat_t *baseline_stat = &stat.probe_stats[(*Conf::mods.begin())->id];
+        struct probe_stat_t *comparsion_stat = &stat.probe_stats[(*Conf::mods.rbegin())->id];
+        if (baseline_stat->ret != comparsion_stat->ret)
+            goto label_erase;
+        if (baseline_stat->ret != 0)
+        {
+            struct resp_t *baseline_resp = baseline_stat->hop_resps[baseline_stat->ret].resp_ptr;
+            struct resp_t *comparsion_resp = baseline_stat->hop_resps[baseline_stat->ret].resp_ptr;
+            if (baseline_resp->type != comparsion_resp->type or baseline_resp->code != comparsion_resp->code or
+                baseline_resp->real_hop != comparsion_resp->real_hop or
+                baseline_resp->sender != comparsion_resp->sender)
+                goto label_erase;
+        }
     }
 
-    // if (stat.ret == 0)
-    // {
-    //     /* no trace */
-    //     Conf::outfile << -1 << "," << "*" << "," << -1 << "," << -1 << "," << 0 << std::endl;
-    // }
-    // else
-    // {
-    //     auto &info = stat.hop_resps[stat.ret];
-    //     Conf::outfile << (int)info.real_hop << "," << info.sender << "," << (int)info.type << "," << (int)info.code
-    //                   << "," << info.rtt << std::endl;
-    // }
+    for (auto &mod : Conf::mods)
+    {
+        if (mod->id == (*Conf::mods.rbegin())->id)
+            continue;
+        /* print hop,sender,type,code,rtt */
+        struct probe_stat_t *probe_stat = &stat.probe_stats[mod->id];
+        if (probe_stat->ret == 0)
+        {
+            /* no trace */
+            Conf::outfile << "," << -1 << ","
+                          << "*"
+                          << "," << -1 << "," << -1 << "," << 0;
+        }
+        else
+        {
+            struct resp_t *resp = probe_stat->hop_resps[probe_stat->ret].resp_ptr;
+            Conf::outfile << "," << (int)resp->real_hop << "," << resp->sender << "," << (int)resp->type << ","
+                          << (int)resp->code << "," << resp->rtt;
+        }
+    }
+    Conf::outfile << std::endl;
+
+label_erase:
     tgt_stats_.erase(tgt);
 }

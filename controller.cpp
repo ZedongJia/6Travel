@@ -29,6 +29,7 @@ void ProbeController::rate_limit()
 
     if (pps_ >= Conf::pps && elapsed_ms_.count() < 1000)
     {
+        // control the rate
         std::this_thread::sleep_for(std::chrono::milliseconds(1000 - elapsed_ms_.count()));
         now_ = std::chrono::steady_clock::now();
         elapsed_ms_ = std::chrono::duration_cast<std::chrono::milliseconds>(now_ - time_point_);
@@ -37,8 +38,12 @@ void ProbeController::rate_limit()
     if (elapsed_ms_.count() >= 1000)
     {
         // report per 1 second
-        info("%ld addresses processed, pps: %ld (time cost: %lf s)", total_done_, pps_,
+        info("%ld addresses processed, pps: %ld, avg pps: %ld (time cost: %lf s)", total_done_, pps_,
+             long(total_probe_ /
+                  (std::chrono::duration_cast<std::chrono::milliseconds>(now_ - start_time_).count() / 1000.0)),
              std::chrono::duration_cast<std::chrono::milliseconds>(now_ - start_time_).count() / 1000.0);
+
+        // a new start
         pps_ = 0;
         time_point_ = now_;
     }
@@ -130,5 +135,5 @@ void ProbeController::perform_probe(const std::vector<std::string> &addresses)
         }
         rm_idxes.clear();
     }
-    info("total sent probes: %ld", total_probe_);
+    info("%ld addresses processed, total sent probes: %ld", total_done_, total_probe_);
 }
