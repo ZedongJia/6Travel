@@ -31,14 +31,14 @@ void udp6_init(module_t *mod, int dport)
     case 53: {
         udp_payload = dns_payload;
         udp_payload_len = dns_payload_len;
-        udp_label_off = 1;
+        udp_label_off = 0;
         // 2 bytes
         break;
     }
     case 161: {
         udp_payload = snmpv3_payload;
         udp_payload_len = snmpv3_payload_len;
-        udp_label_off = 10;
+        udp_label_off = 9;
         // 2 bytes
         break;
     }
@@ -95,8 +95,8 @@ uint16_t udp6_get_raw_mark(module_t *mod, const uint8_t *data, size_t data_len)
     if (ntohs(udp6->uh_sport) != Conf::sport && ntohs(udp6->uh_dport) != Conf::sport)
         return 0;
 
-    uint16_t *mark_raw = (uint16_t *)(data + sizeof(struct udphdr) + udp_label_off);
-    return ntohs(*mark_raw);
+    uint16_t *raw_mark = (uint16_t *)(data + sizeof(struct udphdr) + udp_label_off);
+    return ntohs(*raw_mark);
 }
 
 module_t module_udp6 = {
