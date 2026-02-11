@@ -294,7 +294,7 @@ int CommandLineParser::parse(int argc, char *argv[])
     Conf::outfile << "tgt";
     for (auto &mod : Conf::mods)
     {
-        if (mod->id == (*Conf::mods.rbegin())->id)
+        if (Conf::mods.size() > 2 && mod->id == (*Conf::mods.rbegin())->id)
             continue;
         /* no trace */
         Conf::outfile << "," << mod->name << "_hop"

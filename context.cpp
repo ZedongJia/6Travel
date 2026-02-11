@@ -344,7 +344,6 @@ void ProbeContext::erase_tgt(const std::string &tgt)
 {
     std::lock_guard<std::mutex> lock(context_mutex_);
     struct tgt_stat_t *stat = &(tgt_stats_.at(tgt));
-    Conf::outfile << tgt;
 
     if (Conf::mods.size() > 2)
     {
@@ -364,9 +363,11 @@ void ProbeContext::erase_tgt(const std::string &tgt)
         }
     }
 
+    Conf::outfile << tgt;
+
     for (auto &mod : Conf::mods)
     {
-        if (mod->id == (*Conf::mods.rbegin())->id)
+        if (Conf::mods.size() > 2 && mod->id == (*Conf::mods.rbegin())->id)
             continue;
         /* print hop,sender,type,code,rtt */
         struct probe_stat_t *probe_stat = &(stat->probe_stats.at(mod->id));
