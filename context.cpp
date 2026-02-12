@@ -41,7 +41,7 @@ void ProbeContext::add_blank_resp(const std::string &tgt, struct mark_t *mark, s
     hop_resps = &(probe_stat->hop_resps.at(mark->hop));
 
     /* make the response for nth */
-    hop_resps->resps[mark->time] = {.ts = send_ts, .rtt = 0, .real_hop = 0, .type = UNSET, .code = 0};
+    hop_resps->resps[mark->time] = {.ts = send_ts, .rtt = 0, .hop = 0, .type = UNSET, .code = 0};
 
     /* point to this response */
     hop_resps->resp_ptr = &(hop_resps->resps[mark->time]);
@@ -57,8 +57,8 @@ void ProbeContext::add_blank_resp(const std::string &tgt, struct mark_t *mark, s
           send_ts.tv_sec + send_ts.tv_usec / 1000000.0);
 }
 
-void ProbeContext::update_resp(const std::string &tgt, struct mark_t *mark, uint8_t real_hop, const std::string sender,
-                               uint8_t resp_type, uint8_t resp_code, struct timeval recv_ts)
+void ProbeContext::update_resp(const std::string &tgt, struct mark_t *mark, const std::string sender, uint8_t resp_type,
+                               uint8_t resp_code, struct timeval recv_ts)
 {
     std::map<uint8_t, struct probe_stat_t> *probe_stats;
     std::lock_guard<std::mutex> lock(context_mutex_);
@@ -99,7 +99,7 @@ void ProbeContext::update_resp(const std::string &tgt, struct mark_t *mark, uint
     if (rtt > Conf::waiting_time)
         return;
 
-    if (resp_type != ICMP6_TIME_EXCEEDED or real_hop != mark->hop)
+    if (resp_type != ICMP6_TIME_EXCEEDED)
     {
         // DU / PP / PTB / TE (loop)
         probe_stat->is_done = true;
@@ -113,7 +113,7 @@ void ProbeContext::update_resp(const std::string &tgt, struct mark_t *mark, uint
     resp->sender = sender;
     resp->type = resp_type;
     resp->code = resp_code;
-    resp->real_hop = real_hop;
+    resp->hop = mark->hop;
     resp->rtt = rtt;
     debug("%s {"
           "\n\ttype=%u,"
@@ -121,11 +121,10 @@ void ProbeContext::update_resp(const std::string &tgt, struct mark_t *mark, uint
           "\n\torgin-tgt=%s,"
           "\n\ttime=%u,"
           "\n\tmod=%s,"
-          "\n\thop=%u(%u),"
+          "\n\thop=%u,"
           "\n\trtt=%.2fms"
           "\n\t}",
-          RECV, resp_type, sender.c_str(), tgt.c_str(), mark->time, Reg_mod_names[mark->mod_id], mark->hop, real_hop,
-          resp->rtt);
+          RECV, resp_type, sender.c_str(), tgt.c_str(), mark->time, Reg_mod_names[mark->mod_id], mark->hop, resp->rtt);
 }
 
 enum probe_action_t ProbeContext::pruning(const std::string &tgt, uint8_t mod_id)
@@ -359,8 +358,7 @@ void ProbeContext::erase_tgt(const std::string &tgt)
             struct resp_t *baseline_resp = baseline_stat->hop_resps.at(baseline_stat->ret).resp_ptr;
             struct resp_t *comparsion_resp = baseline_stat->hop_resps.at(baseline_stat->ret).resp_ptr;
             if (baseline_resp->type != comparsion_resp->type or baseline_resp->code != comparsion_resp->code or
-                baseline_resp->real_hop != comparsion_resp->real_hop or
-                baseline_resp->sender != comparsion_resp->sender)
+                baseline_resp->hop != comparsion_resp->hop or baseline_resp->sender != comparsion_resp->sender)
                 goto label_erase;
         }
     }
@@ -383,7 +381,7 @@ void ProbeContext::erase_tgt(const std::string &tgt)
         else
         {
             struct resp_t *resp = probe_stat->hop_resps.at(probe_stat->ret).resp_ptr;
-            Conf::outfile << "," << (int)resp->real_hop << "," << resp->sender << "," << (int)resp->type << ","
+            Conf::outfile << "," << (int)resp->hop << "," << resp->sender << "," << (int)resp->type << ","
                           << (int)resp->code << "," << resp->rtt;
         }
     }

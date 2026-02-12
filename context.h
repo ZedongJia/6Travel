@@ -36,7 +36,7 @@ struct resp_t
     std::string sender; // response from
     struct timeval ts;  // sent timestamp
     double rtt;         // round trip time
-    uint8_t real_hop;   // real hop of sender
+    uint8_t hop;        // hop of sender
     uint8_t type;       // Type
     uint8_t code;       // Code
 };
@@ -74,8 +74,8 @@ class ProbeContext
   public:
     static void add_blank_resp(const std::string &tgt, struct mark_t *mark, struct timeval send_ts);
 
-    static void update_resp(const std::string &tgt, struct mark_t *mark, uint8_t real_hop, const std::string sender,
-                            uint8_t resp_type, uint8_t resp_code, struct timeval recv_ts);
+    static void update_resp(const std::string &tgt, struct mark_t *mark, const std::string sender, uint8_t resp_type,
+                            uint8_t resp_code, struct timeval recv_ts);
 
     static enum probe_action_t pruning(const std::string &tgt, uint8_t mod_id);
 

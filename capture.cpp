@@ -218,10 +218,8 @@ void AsyncSniffer::process_icmp6_error_message(struct ip6_hdr *ip6, const uint8_
 
     if (mark->hop > Conf::max_hop || mark->hop < Conf::min_hop)
         return;
-    /* minus unused hops  */
-    real_hop = mark->hop - iperr6->ip6_hlim + 1;
-
-    ProbeContext::update_resp(dst_ip6, mark, real_hop, src_ip6, icmp6->icmp6_type, icmp6->icmp6_code, recv_time);
+    // Modify: remove real hop calculation
+    ProbeContext::update_resp(dst_ip6, mark, src_ip6, icmp6->icmp6_type, icmp6->icmp6_code, recv_time);
 }
 
 void AsyncSniffer::process_reply(struct ip6_hdr *ip6, uint16_t raw_mark, struct timeval recv_time)
@@ -241,5 +239,5 @@ void AsyncSniffer::process_reply(struct ip6_hdr *ip6, uint16_t raw_mark, struct 
     if (mark->hop > Conf::max_hop || mark->hop < Conf::min_hop)
         return;
 
-    ProbeContext::update_resp(src_ip6, mark, mark->hop, src_ip6, REPLY_TYPE, 0, recv_time);
+    ProbeContext::update_resp(src_ip6, mark, src_ip6, REPLY_TYPE, 0, recv_time);
 }
