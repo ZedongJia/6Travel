@@ -42,7 +42,8 @@ bool Conf::debug = false;
 std::vector<module_t *> Conf::mods;
 
 /* identify flow*/
-int Conf::flowid = 0x08154C;
+// int Conf::flowid = 0x08154C;
+int Conf::flowid = 0x02ae17;
 
 int Conf::sport = 54321;
 

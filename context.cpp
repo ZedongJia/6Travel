@@ -283,11 +283,13 @@ uint8_t ProbeContext::searching(const std::string &tgt, uint8_t mod_id)
     {
         // init probe
         right = getmid(low, high);
+        // New: random add a offset to the start position
+        right = rand() % (high - right + 1) + right;
         debug("%s {"
               "\n\taddr=%s,"
               "\n\tmod=%s,"
               "\n\trange=[%d,%d],"
-              "\n\tchoose=%d,"
+              "\n\tchoose=%d(init),"
               "\n\t}",
               CHECK, tgt.c_str(), Reg_mod_names[mod_id], low, high, right);
     }
