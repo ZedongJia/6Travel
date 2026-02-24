@@ -462,6 +462,8 @@ void ProbeContext::erase_tgt(const std::string &tgt)
     std::lock_guard<std::mutex> lock(context_mutex_);
     struct tgt_stat_t *stat = &(tgt_stats_.at(tgt));
 
+    bool path_changed = false;
+
     if (Conf::enable_validate)
     {
         /* validate whether the path changed or not */
@@ -473,15 +475,18 @@ void ProbeContext::erase_tgt(const std::string &tgt)
             if (bl_stat->ret == 0)
             {
                 // baseline has no response (Drop)
-                goto label_erase;
+                path_changed = true;
             }
-            // baseline has response
-            struct resp_t *bl_resp = bl_stat->hop_resps.at(bl_stat->ret).resp_ptr;
-            struct resp_t *va_resp = va_resp_stat->resp_ptr;
-            if (bl_resp->type != va_resp->type or bl_resp->code != va_resp->code or bl_resp->hop != va_resp->hop or
-                bl_resp->sender != va_resp->sender)
+            else
             {
-                goto label_erase;
+                // baseline has response
+                struct resp_t *bl_resp = bl_stat->hop_resps.at(bl_stat->ret).resp_ptr;
+                struct resp_t *va_resp = va_resp_stat->resp_ptr;
+                if (bl_resp->type != va_resp->type or bl_resp->code != va_resp->code or bl_resp->hop != va_resp->hop or
+                    bl_resp->sender != va_resp->sender)
+                {
+                    path_changed = true;
+                }
             }
             // Ok
         }
@@ -491,7 +496,7 @@ void ProbeContext::erase_tgt(const std::string &tgt)
             if (bl_stat->ret != 0)
             {
                 // baseline has response (Drop)
-                goto label_erase;
+                path_changed = true;
             }
             // baseline has no response (Ok)
         }
@@ -517,8 +522,8 @@ void ProbeContext::erase_tgt(const std::string &tgt)
                           << (int)resp->code << "," << resp->rtt;
         }
     }
-    Conf::outfile << std::endl;
 
-label_erase:
+    Conf::outfile << "," << path_changed << std::endl;
+
     tgt_stats_.erase(tgt);
 }
