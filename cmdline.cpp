@@ -288,25 +288,15 @@ int CommandLineParser::parse(int argc, char *argv[])
 
     if (Conf::mods.size() > 1)
     {
-        // add comparsion module
-        static module_t comp_mod = *Conf::mods[0];
-        comp_mod.name = "comparison";
-        add_module(&comp_mod);
-        use_module(&comp_mod);             // asign module id
-        comp_mod.init(&comp_mod, dstport); // initialize (must be called after use_module)
-
-        Conf::mods.push_back(&comp_mod);
-        debug("Loaded module: <%u, %s>", comp_mod.id, comp_mod.name);
+        Conf::enable_validate = true;
+        info("Enable validation");
+        Conf::bl_mod = Conf::mods.at(0);
     }
 
-    // output the header
-    /* print hop,sender,type,code,rtt */
+    /* print hop,mod_sender,mod_type,mod_code,mod_rtt */
     Conf::outfile << "tgt";
     for (auto &mod : Conf::mods)
     {
-        if (Conf::mods.size() > 2 && mod->id == (*Conf::mods.rbegin())->id)
-            continue;
-        /* no trace */
         Conf::outfile << "," << mod->name << "_hop"
                       << "," << mod->name << "_sender"
                       << "," << mod->name << "_type"

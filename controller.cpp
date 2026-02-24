@@ -76,14 +76,15 @@ void ProbeController::perform_probe(const std::vector<std::string> &addresses)
     while (!is_done)
     {
         is_done = true;
-        // 遍历所有目标
         for (auto &dst_index : dst_idxes)
         {
             auto &dst = addresses[dst_index];
-            uint8_t addr_done = 0;
+
+            /* probe all modules */
+            uint8_t num_mod_done = 0;
             for (auto &mod : Conf::mods)
             {
-                auto action = ProbeContext::pruning(dst, mod->id);
+                enum probe_action_t action = ProbeContext::pruning(dst, mod->id);
                 switch (action)
                 {
                 case PA_PROBE: {
@@ -97,7 +98,7 @@ void ProbeController::perform_probe(const std::vector<std::string> &addresses)
                     break;
                 }
                 case PA_WRITE: {
-                    addr_done++;
+                    num_mod_done++;
                     break;
                 }
                 case PA_PASS: {
@@ -107,25 +108,52 @@ void ProbeController::perform_probe(const std::vector<std::string> &addresses)
                 }
                 default: {
                     /* never reach here */
-                    fatal("Unknown action");
+                    fatal("Unknown probe action");
                     break;
                 }
                 }
                 // add rate limit
                 rate_limit();
             }
-            if (addr_done == Conf::mods.size())
+
+            /* validate path */
+            if (num_mod_done == Conf::mods.size())
             {
-                rm_idxes.insert(dst_index);
+                enum probe_action_t action = ProbeContext::validate(dst);
+                /* apply validation */
+                switch (action)
+                {
+                case PA_PROBE: {
+                    /* we still have the probe target */
+                    is_done = false;
+                    hop = ProbeContext::get_validate_hop(dst, Conf::bl_mod->id);
+                    wrap_probe_(dst, Conf::bl_mod, hop);
+                    break;
+                }
+                case PA_WRITE: {
+                    rm_idxes.insert(dst_index);
+                    break;
+                }
+                case PA_PASS: {
+                    /* the address is being waited */
+                    is_done = false;
+                    break;
+                }
+                default: {
+                    /* never reach here */
+                    fatal("Unknown validate action");
+                    break;
+                }
+                }
             }
         }
 
         /* remove the finished addresses */
-        for (auto &rm_index : rm_idxes)
+        for (auto &rm_idx : rm_idxes)
         {
-            ProbeContext::erase_tgt(addresses[rm_index]);
+            ProbeContext::erase_tgt(addresses[rm_idx]);
             total_done_++;
-            dst_idxes.erase(rm_index);
+            dst_idxes.erase(rm_idx);
             if (index < total)
             {
                 /* we still have the probe target */

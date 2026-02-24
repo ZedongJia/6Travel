@@ -41,6 +41,8 @@ bool Conf::debug = false;
 /* default pmod */
 std::vector<module_t *> Conf::mods;
 
+struct module_t *Conf::bl_mod = nullptr;
+
 /* identify flow*/
 // int Conf::flowid = 0x08154C;
 int Conf::flowid = 0x02ae17;
@@ -50,6 +52,8 @@ int Conf::sport = 54321;
 std::string Conf::ul_protocol;
 
 uint8_t Conf::times = 1;
+
+bool Conf::enable_validate = false;
 
 int Conf::auto_configure_if(const std::string &interfaceName)
 {
