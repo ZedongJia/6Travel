@@ -49,7 +49,7 @@ int Conf::sport = 54321;
 
 std::string Conf::ul_protocol;
 
-uint8_t Conf::times = 3;
+uint8_t Conf::times = 1;
 
 int Conf::auto_configure_if(const std::string &interfaceName)
 {

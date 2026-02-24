@@ -236,10 +236,27 @@ DefIPv6ExtChainAll(
     "Fragment header (payload size = 1280bytes)",
     IPPROTO_FRAGMENT,
     module,
-    "\x00\x00\x00\x01\x01\x02\x03\x04",
+    "\x00\x00\x00\x01\x02\x03\x04\x05",
     8,
     0,
     ipv6frag_init,
+    ipv6ext_free,
+    ipv6ext_make,
+    module_get_raw_mark
+)
+
+/**
+   Destination Options header
+*/
+DefIPv6ExtChainAll(
+    hop,
+    "HopByHop Options header",
+    IPPROTO_HOPOPTS,
+    module,
+    "\x00\x00\x01\x04\x00\x00\x00\x00",
+    8,
+    0,
+    ipv6ext_init,
     ipv6ext_free,
     ipv6ext_make,
     module_get_raw_mark
@@ -267,22 +284,20 @@ DefIPv6ExtChainAll(
 */
 DefIPv6ExtChainAll(
     ro0,
-    "Routing header type 0",
+    "Routing header type 0 (segleft=0)",
     IPPROTO_ROUTING,
     module,
-    "\x00\x02\x00\x01\x00\x00\x00\x00"
-    "\x00\x00\x00\x00\x00\x00\x00\x00"
     "\x00\x00\x00\x00\x00\x00\x00\x00",
-    24,
+    8,
     0,
     ipv6ext_init,
     ipv6ext_free,
-    ipv6ro_make,
+    ipv6ext_make,
     module_get_raw_mark
 )
 DefIPv6ExtChainAll(
     ro2,
-    "Routing header type 2",
+    "Routing header type 2 (segleft=1)",
     IPPROTO_ROUTING,
     module,
     "\x00\x02\x02\x01\x00\x00\x00\x00"
@@ -296,33 +311,16 @@ DefIPv6ExtChainAll(
     module_get_raw_mark
 )
 DefIPv6ExtChainAll(
-    ro4,
-    "Routing header type 4",
-    IPPROTO_ROUTING,
-    module,
-    "\x00\x02\x04\x01\x00\x00\x00\x00"
-    "\x00\x00\x00\x00\x00\x00\x00\x00"
-    "\x00\x00\x00\x00\x00\x00\x00\x00",
-    24,
-    0,
-    ipv6ext_init,
-    ipv6ext_free,
-    ipv6ro_make,
-    module_get_raw_mark
-)
-DefIPv6ExtChainAll(
     ro127,
-    "Routing header type 127",
+    "Routing header type 127 (segleft=0)",
     IPPROTO_ROUTING,
     module,
-    "\x00\x02\x7f\x01\x00\x00\x00\x00"
-    "\x00\x00\x00\x00\x00\x00\x00\x00"
-    "\x00\x00\x00\x00\x00\x00\x00\x00",
-    24,
+    "\x00\x00\x7f\x00\x00\x00\x00\x00",
+    8,
     0,
     ipv6ext_init,
     ipv6ext_free,
-    ipv6ro_make,
+    ipv6ext_make,
     module_get_raw_mark
 )
 
@@ -473,12 +471,12 @@ DefIPv6ExtChainAll(
 
 
 #define List_of_eh\
+    Use_eh(hop)\
+    Use_eh(dst)\
     Use_eh(afrag)\
     Use_eh(frag)\
-    Use_eh(dst)\
     Use_eh(ro0)\
     Use_eh(ro2)\
-    Use_eh(ro4)\
     Use_eh(ro127)\
     Use_eh(mh)\
     Use_eh(hip)\

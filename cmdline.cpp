@@ -22,6 +22,7 @@ void CommandLineParser::showHelp(const char *programName, int code)
     std::cout << "  -M, --max-hop <num>            Set maximum hop count (default: 15)" << std::endl;
     std::cout << "  -u, --upper-layer <name>       Upper layer protocol (icmpv6,tcp6,udp6;default icmpv6)" << std::endl;
     std::cout << "  -w, --waiting-time <sec>       Set waiting time in seconds (default: 5)" << std::endl;
+    std::cout << "  -n, --num-probes <num>         Number of probes (default: 1)" << std::endl;
     std::cout << "  -p, --packets-per-sec <n>      Set packets per second (default: 10)" << std::endl;
     std::cout << "  -x, --modules <std,mod1,...>   Set probe module (std is the baseline module)" << std::endl;
     std::cout << "  -l, --list-probe-modules       List probe modules" << std::endl;
@@ -45,6 +46,7 @@ static struct option long_options[] = {
     {"max-hop",             required_argument, 0, 'M'},
     {"upper-layer",         required_argument, 0, 'u'},
     {"waiting-time",        required_argument, 0, 'w'},
+    {"num-probes",          required_argument, 0, 'n'},
     {"packets-per-sec",     required_argument, 0, 'p'},
     {"modules",             required_argument, 0, 'x'},
     {"list-probe-modules",  no_argument,       0, 'l'},
@@ -67,7 +69,7 @@ int CommandLineParser::parse(int argc, char *argv[])
     char *modlist = nullptr;
     char *ifname = nullptr;
     // 解析选项
-    while ((opt = getopt_long(argc, argv, "i:s:S:g:m:M:u:w:p:x:d:o:lhD", long_options, &option_index)) != -1)
+    while ((opt = getopt_long(argc, argv, "i:s:S:g:m:M:u:w:n:p:x:d:o:lhD", long_options, &option_index)) != -1)
     {
         switch (opt)
         {
@@ -146,6 +148,14 @@ int CommandLineParser::parse(int argc, char *argv[])
             if (Conf::waiting_time < 1)
                 fatal("Waiting time must be positive: %s", optarg);
             Conf::waiting_time *= 1000;
+            break;
+        }
+        case 'n': {
+            Conf::times = atoi(optarg);
+            if (Conf::times < 1)
+                fatal("Number of probes must be positive: %s", optarg);
+            if (Conf::times > 3)
+                fatal("Number of probes must be less than 4: %s", optarg);
             break;
         }
         case 'p': {
