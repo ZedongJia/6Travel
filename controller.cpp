@@ -7,22 +7,31 @@
 #include <cmath>
 #include <cstddef>
 #include <cstdint>
-#include <set>
+#include <string>
 #include <thread>
 #include <vector>
 
 ProbeController::ProbeController() : prober_(), batch_size_(Conf::waiting_time * Conf::pps / 1000)
+// ProbeController::ProbeController() : prober_(), batch_size_(Conf::pps)
 {
+    debug("Set probing batch size: %d", batch_size_);
 }
 
+/**
+    Probe a given destination, if hop equals 0, do nothing.
+*/
 void ProbeController::wrap_probe_(const std::string &dst, struct module_t *mod, int hop)
 {
+    if (hop == 0)
+    {
+        return;
+    }
     prober_.send_probe(dst, mod, hop);
     pps_ += Conf::times;
     total_probe_ += Conf::times;
 }
 
-void ProbeController::rate_limit()
+void ProbeController::rate_limit_()
 {
     now_ = std::chrono::steady_clock::now();
     elapsed_ms_ = std::chrono::duration_cast<std::chrono::milliseconds>(now_ - time_point_);
@@ -49,37 +58,39 @@ void ProbeController::rate_limit()
     }
 }
 
-void ProbeController::perform_probe(const std::vector<std::string> &addresses)
+void ProbeController::push_tgt_(std::string &buf, std::set<std::string> &dsts)
 {
-    /* Init the control */
-    size_t total = addresses.size();
-    bool is_done = false, is_finished = true;
-    uint8_t hop;
+    while (dsts.size() < batch_size_ && std::getline(Conf::infile, buf))
+    {
+        if (!buf.empty() && ipv6_compress(buf) == 0)
+        {
+            ProbeContext::add_tgt(buf);
+            dsts.insert(buf);
+        }
+        else
+        {
+            warn("Skip invalid address: %s", buf.c_str());
+        }
+    }
+}
 
+void ProbeController::perform_probe()
+{
     /* Init dynamic address list*/
-    long long index = 0;
-    std::set<long long> dst_idxes;
-    std::set<long long> rm_idxes;
-    auto push_ = [&index, &dst_idxes, &addresses]() {
-        ProbeContext::add_tgt(addresses[index]);
-        dst_idxes.insert(index);
-        index++;
-    };
+    std::set<std::string> dsts;
+    std::set<std::string> rm_dsts;
+    std::string buf;
 
-    while (index < batch_size_ && index < total)
-        push_();
+    push_tgt_(buf, dsts);
 
     /* init time */
     start_time_ = time_point_ = std::chrono::steady_clock::now();
 
     /* Start probing */
-    while (!is_done)
+    while (!dsts.empty())
     {
-        is_done = true;
-        for (auto &dst_index : dst_idxes)
+        for (auto &dst : dsts)
         {
-            auto &dst = addresses[dst_index];
-
             /* probe all modules */
             uint8_t num_mod_done = 0;
             for (auto &mod : Conf::mods)
@@ -88,13 +99,7 @@ void ProbeController::perform_probe(const std::vector<std::string> &addresses)
                 switch (action)
                 {
                 case PA_PROBE: {
-                    /* we still have the probe target */
-                    is_done = false;
-                    hop = ProbeContext::searching(dst, mod->id);
-                    if (hop != 0)
-                    {
-                        wrap_probe_(dst, mod, hop);
-                    }
+                    wrap_probe_(dst, mod, ProbeContext::searching(dst, mod->id));
                     break;
                 }
                 case PA_WRITE: {
@@ -102,8 +107,6 @@ void ProbeController::perform_probe(const std::vector<std::string> &addresses)
                     break;
                 }
                 case PA_PASS: {
-                    /* the address is being waited */
-                    is_done = false;
                     break;
                 }
                 default: {
@@ -113,7 +116,7 @@ void ProbeController::perform_probe(const std::vector<std::string> &addresses)
                 }
                 }
                 // add rate limit
-                rate_limit();
+                rate_limit_();
             }
 
             /* validate path */
@@ -124,19 +127,14 @@ void ProbeController::perform_probe(const std::vector<std::string> &addresses)
                 switch (action)
                 {
                 case PA_PROBE: {
-                    /* we still have the probe target */
-                    is_done = false;
-                    hop = ProbeContext::get_validate_hop(dst, Conf::bl_mod->id);
-                    wrap_probe_(dst, Conf::bl_mod, hop);
+                    wrap_probe_(dst, Conf::bl_mod, ProbeContext::get_validate_hop(dst, Conf::bl_mod->id));
                     break;
                 }
                 case PA_WRITE: {
-                    rm_idxes.insert(dst_index);
+                    rm_dsts.insert(dst);
                     break;
                 }
                 case PA_PASS: {
-                    /* the address is being waited */
-                    is_done = false;
                     break;
                 }
                 default: {
@@ -149,19 +147,16 @@ void ProbeController::perform_probe(const std::vector<std::string> &addresses)
         }
 
         /* remove the finished addresses */
-        for (auto &rm_idx : rm_idxes)
+        for (auto &rm_dst : rm_dsts)
         {
-            ProbeContext::erase_tgt(addresses[rm_idx]);
+            ProbeContext::erase_tgt(rm_dst);
+            dsts.erase(rm_dst);
             total_done_++;
-            dst_idxes.erase(rm_idx);
-            if (index < total)
-            {
-                /* we still have the probe target */
-                is_done = false;
-                push_();
-            }
         }
-        rm_idxes.clear();
+        rm_dsts.clear();
+
+        /* push new targets */
+        push_tgt_(buf, dsts);
     }
     info("%ld addresses processed, total sent probes: %ld", total_done_, total_probe_);
 }

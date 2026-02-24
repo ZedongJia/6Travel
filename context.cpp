@@ -276,8 +276,6 @@ enum probe_action_t ProbeContext::pruning(const std::string &tgt, uint8_t mod_id
     }
 
 label_probe:
-    /* update last sent */
-    tgt_stat->last_sent = std::chrono::steady_clock::now();
     return PA_PROBE;
 }
 
@@ -289,7 +287,8 @@ static uint8_t getmid(uint8_t left, uint8_t right)
 uint8_t ProbeContext::searching(const std::string &tgt, uint8_t mod_id)
 {
     std::lock_guard<std::mutex> lock(context_mutex_);
-    struct probe_stat_t *probe_stat = &(tgt_stats_.at(tgt).probe_stats.at(mod_id));
+    struct tgt_stat_t *tgt_stat = &(tgt_stats_.at(tgt));
+    struct probe_stat_t *probe_stat = &(tgt_stat->probe_stats.at(mod_id));
     uint8_t next_hop = 0;
     uint8_t &probe = probe_stat->probe, &low = probe_stat->low, &high = probe_stat->high;
     std::map<uint8_t, struct resp_stat_t> *hop_resps = &(probe_stat->hop_resps);
@@ -358,7 +357,11 @@ uint8_t ProbeContext::searching(const std::string &tgt, uint8_t mod_id)
             right = getmid(right + 1, high);
         }
     }
-
+    if (next_hop != 0)
+    {
+        /* update last sent */
+        tgt_stat->last_sent = std::chrono::steady_clock::now();
+    }
     return next_hop;
 }
 
@@ -408,16 +411,19 @@ enum probe_action_t ProbeContext::validate(const std::string &tgt)
         return PA_PASS;
     }
 
-    /* update last sent */
-    tgt_stat->last_sent = std::chrono::steady_clock::now();
     tgt_stat->is_validating = true;
     return PA_PROBE;
 }
 
 uint8_t ProbeContext::get_validate_hop(const std::string &tgt, uint8_t mod_id)
 {
-    // if hop == -1, return max hop
-    uint8_t ret = tgt_stats_.at(tgt).probe_stats.at(mod_id).ret;
+    struct tgt_stat_t *tgt_stat = &(tgt_stats_.at(tgt));
+    uint8_t ret = tgt_stat->probe_stats.at(mod_id).ret;
+
+    /* update last sent */
+    tgt_stat->last_sent = std::chrono::steady_clock::now();
+
+    // if hop == 0, return max hop
     return ret == 0 ? Conf::max_hop : ret;
 }
 

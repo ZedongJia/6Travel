@@ -70,25 +70,17 @@ class ProbeContext
 {
   private:
     static std::map<std::string, struct tgt_stat_t> tgt_stats_;
-
     static std::mutex context_mutex_;
 
   public:
     static void add_blank_resp(const std::string &tgt, struct mark_t *mark, struct timeval send_ts);
-
     static void update_resp(const std::string &tgt, struct mark_t *mark, const std::string sender, uint8_t resp_type,
                             uint8_t resp_code, struct timeval recv_ts);
-
     static enum probe_action_t pruning(const std::string &tgt, uint8_t mod_id);
-
     static uint8_t searching(const std::string &tgt, uint8_t mod_id);
-
     static enum probe_action_t validate(const std::string &tgt);
-
     static uint8_t get_validate_hop(const std::string &tgt, uint8_t mod_id);
-
     static void add_tgt(const std::string &tgt);
-
     static void erase_tgt(const std::string &tgt);
 };
 

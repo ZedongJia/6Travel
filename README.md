@@ -2,12 +2,6 @@
 
 > Are IPv6 Extension Headers Reliable?
 
-## New update!
-
-1. support up to `11` different types (Destination Options header, Routing header, ...) of IPv6 Extension header measurement for ICMPv6, TCP and UDP measurement
-2. support UDP for (DNS, SNMPv3)
-3. Easy to extend constructions such as EH-in-EH-in..., etc.
-
 ## Environment
 
 -   Intel(R) Xeon(R) Silver 4314 CPU @ 2.40GHz

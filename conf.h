@@ -43,7 +43,7 @@ class Conf
 
     static bool src_ipv6_is_set;
     static bool src_mac_is_set;
-    static bool gateway_mac_is_set;
+    static bool gw_mac_is_set;
 
     /* probe info */
     static uint8_t min_hop;
@@ -54,11 +54,11 @@ class Conf
     static int pps;          // packets per second
 
     /* input/output files */
-    static std::vector<std::string> inlist;
+    static std::ifstream infile;
     static std::ofstream outfile;
 
     static std::vector<module_t *> mods;
-    static struct module_t * bl_mod;
+    static struct module_t *bl_mod;
 
     /* identify flow*/
     static int flowid;

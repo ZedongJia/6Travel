@@ -17,9 +17,11 @@ int main(int argc, char *argv[])
 
     ProbeController controller;
 
-    controller.perform_probe(Conf::inlist);
+    controller.perform_probe();
 
     AsyncSniffer::stop_capture();
+
+    CommandLineParser::release();
 
     free_modules();
     return 0;

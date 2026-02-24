@@ -3,6 +3,7 @@
 #include "utils.h"
 #include <arpa/inet.h>
 #include <cstring>
+#include <fstream>
 #include <ifaddrs.h>
 #include <iomanip>
 #include <net/if.h>
@@ -23,7 +24,7 @@ uint8_t Conf::gateway_mac[6];
 
 bool Conf::src_ipv6_is_set = false;
 bool Conf::src_mac_is_set = false;
-bool Conf::gateway_mac_is_set = false;
+bool Conf::gw_mac_is_set = false;
 
 /* probe info */
 uint8_t Conf::min_hop = 1;
@@ -34,8 +35,8 @@ int Conf::waiting_time = 5000; // ms
 int Conf::pps = 10;            // packets per second
 
 /* input/output files */
-std::vector<std::string> Conf::inlist; // 输入探测地址
-std::ofstream Conf::outfile;           // 默认输出文件
+std::ifstream Conf::infile;  // input file
+std::ofstream Conf::outfile; // output file
 bool Conf::debug = false;
 
 /* default pmod */
@@ -82,7 +83,7 @@ int Conf::auto_configure_if(const std::string &interfaceName)
         info("Source MAC address: %s", print_mac_addr(src_mac).c_str());
     }
 
-    if (!gateway_mac_is_set)
+    if (!gw_mac_is_set)
     {
         if (get_gateway_ipv6() < 0)
             return -1;

@@ -5,6 +5,7 @@
 #include "prober.h"
 #include <chrono>
 #include <cstddef>
+#include <set>
 
 class ProbeController
 {
@@ -20,11 +21,12 @@ class ProbeController
     size_t total_probe_ = 0;
 
     void wrap_probe_(const std::string &dst, struct module_t *mod, int hop);
-    void rate_limit();
+    void rate_limit_();
+    void push_tgt_(std::string &buf, std::set<std::string> &dsts);
 
   public:
     ProbeController();
-    void perform_probe(const std::vector<std::string> &addresses);
+    void perform_probe();
 };
 
 #endif // TRACER_MANAGER_H

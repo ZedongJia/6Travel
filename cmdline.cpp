@@ -109,7 +109,7 @@ int CommandLineParser::parse(int argc, char *argv[])
             {
                 fatal("Invalid gateway MAC address: %s", optarg);
             }
-            Conf::gateway_mac_is_set = true;
+            Conf::gw_mac_is_set = true;
             break;
         }
         case 'm': {
@@ -214,30 +214,25 @@ int CommandLineParser::parse(int argc, char *argv[])
         fatal("Require target file");
     }
 
-    std::ifstream file(argv[optind]);
-    if (file.is_open())
-    {
-        std::string ip6;
-        while (std::getline(file, ip6))
-        {
-            if (ip6.empty())
-                continue;
-            if (ipv6_compress(ip6) == 0)
-            {
-                Conf::inlist.push_back(ip6);
-            }
-        }
-        file.close();
-    }
-    else
+    Conf::infile.open(argv[optind]);
+    if (!Conf::infile.is_open())
     {
         fatal("Cannot open input file: %s", argv[optind]);
     }
-
-    if (Conf::inlist.empty())
-    {
-        fatal("Target file must have at least one address");
-    }
+    // {
+    //     std::string ip6;
+    //     while (std::getline(file, ip6))
+    //     {
+    //         if (ip6.empty())
+    //             continue;
+    //         if (ipv6_compress(ip6) == 0)
+    //         {
+    //             Conf::inlist.push_back(ip6);
+    //         }
+    //     }
+    //     file.close();
+    // }
+    // else
 
     if (ifname == nullptr)
     {
@@ -310,5 +305,6 @@ int CommandLineParser::parse(int argc, char *argv[])
 
 void CommandLineParser::release()
 {
+    Conf::infile.close();
     Conf::outfile.close();
 }
