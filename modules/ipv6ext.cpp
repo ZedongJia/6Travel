@@ -21,7 +21,7 @@ void ipv6ext_init(module_t *mod, int dport)
     /* init the transport layer module */
     fields->mod.init(&fields->mod, dport);
     /* set upper-layer module id */
-    fields->mod.id = mod->id;
+    fields->mod.id_ = mod->id_;
     /* set the next header field */
     fields->ext[fields->nh_off] = fields->mod.protocol;
     /* set length */
@@ -34,7 +34,7 @@ void ipv6frag_init(module_t *mod, int dport)
     /* init the transport layer module */
     fields->mod.init(&fields->mod, dport);
     /* set upper-layer module id */
-    fields->mod.id = mod->id;
+    fields->mod.id_ = mod->id_;
     /* set the next header field */
     fields->ext[fields->nh_off] = fields->mod.protocol;
     // set length to 1280 (fragment)
@@ -49,7 +49,7 @@ void ipv6esp_init(module_t *mod, int dport)
     /* init the transport layer module */
     fields->mod.init(&fields->mod, dport);
     /* set upper-layer module id */
-    fields->mod.id = mod->id;
+    fields->mod.id_ = mod->id_;
 
     size_t pad_len = (14 - fields->mod.length % 8) % 8;
     fields->ext_len = 8 + pad_len + 2;
@@ -153,9 +153,12 @@ uint16_t ipv6esp_get_raw_mark(struct module_t *mod, const uint8_t *data, size_t 
         .nh_off = def_nh_off,\
     };\
     module_t def_name = {\
+        .id_ = 0,\
         .name = #def_name,\
         .description = def_description,\
+        .dport = 0,\
         .protocol = def_protocol,\
+        .length = 0,\
         .init = &def_init,\
         .get_desc = &ipv6ext_get_desc,\
         .free = &def_free,\
@@ -246,7 +249,7 @@ DefIPv6ExtChainAll(
 )
 
 /**
-   Destination Options header
+   HopByHop Options header
 */
 DefIPv6ExtChainAll(
     hop,

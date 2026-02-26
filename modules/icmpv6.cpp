@@ -21,7 +21,7 @@ void icmpv6_make(module_t *mod, struct ip6_hdr *ip6, uint8_t *data, uint8_t hop,
     // mark the packet
     mark = (struct mark_t *)&icmp6->icmp6_seq;
     mark->time = time;
-    mark->mod_id = mod->id;
+    mark->mod_id = mod->id_;
     mark->hop = hop;
     icmp6->icmp6_seq = htons(icmp6->icmp6_seq); // Sequence
 
@@ -49,15 +49,18 @@ uint16_t icmpv6_get_raw_mark(module_t *mod, const uint8_t *data, size_t data_len
 }
 
 module_t module_icmpv6 = {
+    .id_ = 0,
     .name = "icmpv6",
     .description = "Standard ICMPv6 Echo Request",
+    .dport = 0,
     .protocol = IPPROTO_ICMPV6,
+    .length = 0,
     .init = &icmpv6_init,
     .get_desc = &module_get_desc,
     .free = &module_free,
     .make = &icmpv6_make,
     .get_raw_mark = &icmpv6_get_raw_mark,
-    .fields = NULL,
+    .fields = nullptr,
 };
 extern "C" void load_icmpv6_module()
 {

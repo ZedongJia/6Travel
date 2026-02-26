@@ -172,12 +172,32 @@ const uint8_t *skip_eh(const uint8_t *data, size_t *data_len, uint8_t *nh)
     return data;
 }
 
+bool validate_mark(struct mark_t *mark)
+{
+    /* validate time */
+    if (mark->time >= Conf::times)
+    {
+        return false;
+    }
+    /* validate module id */
+    if (mark->mod_id >= Conf::mods.size())
+    {
+        return false;
+    }
+    /* validate hop */
+    if (mark->hop > Conf::max_hop || mark->hop < Conf::min_hop)
+    {
+        return false;
+    }
+    return true;
+}
+
 void AsyncSniffer::process_icmp6_error_message(struct ip6_hdr *ip6, const uint8_t *data, size_t data_len,
                                                struct timeval recv_time)
 {
     static struct icmp6_hdr *icmp6;
     static struct ip6_hdr *iperr6;
-    static uint8_t nh, real_hop;
+    static uint8_t nh;
     static uint16_t raw_mark;
     static struct mark_t *mark;
     static char src_ip6[INET6_ADDRSTRLEN], dst_ip6[INET6_ADDRSTRLEN];
@@ -212,12 +232,14 @@ void AsyncSniffer::process_icmp6_error_message(struct ip6_hdr *ip6, const uint8_
         return;
     }
     mark = (struct mark_t *)&raw_mark;
+    if (!validate_mark(mark))
+    {
+        return;
+    }
 
     inet_ntop(AF_INET6, &ip6->ip6_src, src_ip6, INET6_ADDRSTRLEN);
     inet_ntop(AF_INET6, &iperr6->ip6_dst, dst_ip6, INET6_ADDRSTRLEN);
 
-    if (mark->hop > Conf::max_hop || mark->hop < Conf::min_hop)
-        return;
     // Modify: remove real hop calculation
     ProbeContext::update_resp(dst_ip6, mark, src_ip6, icmp6->icmp6_type, icmp6->icmp6_code, recv_time);
 }
@@ -232,12 +254,12 @@ void AsyncSniffer::process_reply(struct ip6_hdr *ip6, uint16_t raw_mark, struct 
         return;
     }
     mark = (struct mark_t *)&raw_mark;
-
+    if (!validate_mark(mark))
+    {
+        return;
+    }
     // source ip
     inet_ntop(AF_INET6, &ip6->ip6_src, src_ip6, INET6_ADDRSTRLEN);
-
-    if (mark->hop > Conf::max_hop || mark->hop < Conf::min_hop)
-        return;
 
     ProbeContext::update_resp(src_ip6, mark, src_ip6, REPLY_TYPE, 0, recv_time);
 }

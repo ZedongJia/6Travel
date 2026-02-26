@@ -51,7 +51,7 @@ int Prober::send_probe(const std::string &dst, struct module_t *mod, int hop)
 
     /* init mark */
     mark.hop = hop;
-    mark.mod_id = mod->id;
+    mark.mod_id = mod->id_;
 
     memset(&dst_in6_, 0, sizeof(in6_addr));
     // transfer destination address to dest_addr

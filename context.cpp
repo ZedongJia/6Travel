@@ -447,7 +447,7 @@ void ProbeContext::add_tgt(const std::string &tgt)
     for (auto &mod : Conf::mods)
     {
         /* create module probe entry */
-        tgt_stats_.at(tgt).probe_stats[mod->id] = {
+        tgt_stats_.at(tgt).probe_stats[mod->id_] = {
             .probe = 0,
             .ret = 0,
             .low = Conf::min_hop,
@@ -467,7 +467,7 @@ void ProbeContext::erase_tgt(const std::string &tgt)
     if (Conf::enable_validate)
     {
         /* validate whether the path changed or not */
-        struct probe_stat_t *bl_stat = &(stat->probe_stats.at(Conf::bl_mod->id));
+        struct probe_stat_t *bl_stat = &(stat->probe_stats.at(Conf::bl_mod->id_));
         struct resp_stat_t *va_resp_stat = &(stat->validate_resp);
         if (va_resp_stat->has_resp)
         {
@@ -507,7 +507,7 @@ void ProbeContext::erase_tgt(const std::string &tgt)
     for (auto &mod : Conf::mods)
     {
         /* print hop,sender,type,code,rtt */
-        struct probe_stat_t *probe_stat = &(stat->probe_stats.at(mod->id));
+        struct probe_stat_t *probe_stat = &(stat->probe_stats.at(mod->id_));
         if (probe_stat->ret == 0)
         {
             /* no trace */

@@ -8,37 +8,37 @@
 
 #define TO_STR(str) #str
 
-#define warn(x...)                                                                                                     \
+#define warn(...)                                                                                                      \
     do                                                                                                                 \
     {                                                                                                                  \
         fprintf(stderr, "\033[1;33m[Warning] \033[0m");                                                                \
-        fprintf(stderr, x);                                                                                            \
+        fprintf(stderr, __VA_ARGS__);                                                                                  \
         fprintf(stderr, "\n");                                                                                         \
     } while (0)
-#define fatal(x...)                                                                                                    \
+#define fatal(...)                                                                                                     \
     do                                                                                                                 \
     {                                                                                                                  \
         fprintf(stderr, "\033[1;31m[Error] \033[0m");                                                                  \
-        fprintf(stderr, x);                                                                                            \
+        fprintf(stderr, __VA_ARGS__);                                                                                  \
         fprintf(stderr, "\n");                                                                                         \
         exit(-1);                                                                                                      \
     } while (0)
 
-#define info(x...)                                                                                                     \
+#define info(...)                                                                                                      \
     do                                                                                                                 \
     {                                                                                                                  \
         fprintf(stdout, "\033[1;32m[INFO] \033[0m");                                                                   \
-        fprintf(stdout, x);                                                                                            \
+        fprintf(stdout, __VA_ARGS__);                                                                                  \
         fprintf(stdout, "\n");                                                                                         \
     } while (0)
 
-#define debug(x...)                                                                                                    \
+#define debug(...)                                                                                                     \
     do                                                                                                                 \
     {                                                                                                                  \
         if (Conf::debug)                                                                                               \
         {                                                                                                              \
             fprintf(stdout, "\033[1;37m[DEBUG] \033[0m");                                                              \
-            fprintf(stdout, x);                                                                                        \
+            fprintf(stdout, __VA_ARGS__);                                                                              \
             fprintf(stdout, "\n");                                                                                     \
         }                                                                                                              \
     } while (0)

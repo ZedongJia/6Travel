@@ -95,11 +95,11 @@ void ProbeController::perform_probe()
             uint8_t num_mod_done = 0;
             for (auto &mod : Conf::mods)
             {
-                enum probe_action_t action = ProbeContext::pruning(dst, mod->id);
+                enum probe_action_t action = ProbeContext::pruning(dst, mod->id_);
                 switch (action)
                 {
                 case PA_PROBE: {
-                    wrap_probe_(dst, mod, ProbeContext::searching(dst, mod->id));
+                    wrap_probe_(dst, mod, ProbeContext::searching(dst, mod->id_));
                     break;
                 }
                 case PA_WRITE: {
@@ -127,7 +127,7 @@ void ProbeController::perform_probe()
                 switch (action)
                 {
                 case PA_PROBE: {
-                    wrap_probe_(dst, Conf::bl_mod, ProbeContext::get_validate_hop(dst, Conf::bl_mod->id));
+                    wrap_probe_(dst, Conf::bl_mod, ProbeContext::get_validate_hop(dst, Conf::bl_mod->id_));
                     break;
                 }
                 case PA_WRITE: {

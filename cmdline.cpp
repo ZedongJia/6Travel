@@ -65,7 +65,7 @@ int CommandLineParser::parse(int argc, char *argv[])
     int opt;
     int option_index = 0;
 
-    int dstport = -1;
+    int dstport = -1, input_hop;
     char *modlist = nullptr;
     char *ifname = nullptr;
     // 解析选项
@@ -113,15 +113,21 @@ int CommandLineParser::parse(int argc, char *argv[])
             break;
         }
         case 'm': {
-            Conf::min_hop = atoi(optarg);
-            if (Conf::min_hop < 1 || Conf::min_hop > 255)
+            input_hop = atoi(optarg);
+            if (input_hop < 1 || input_hop > 255)
+            {
                 fatal("Invalid min hop value (1-255): %s", optarg);
+            }
+            Conf::min_hop = input_hop;
             break;
         }
         case 'M': {
-            Conf::max_hop = atoi(optarg);
-            if (Conf::max_hop < 1 || Conf::max_hop > 255)
+            input_hop = atoi(optarg);
+            if (input_hop < 1 || input_hop > 255)
+            {
                 fatal("Invalid max hop value (1-255): %s", optarg);
+            }
+            Conf::max_hop = input_hop;
             break;
         }
         case 'u': {
@@ -262,7 +268,7 @@ int CommandLineParser::parse(int argc, char *argv[])
     while (mod_name != NULL)
     {
         full_mod_name = mod_name;
-        if (full_mod_name.rfind(Conf::ul_protocol) == -1)
+        if (full_mod_name.rfind(Conf::ul_protocol) == std::string::npos)
         {
             full_mod_name = full_mod_name + "_" + Conf::ul_protocol;
         }
@@ -276,7 +282,7 @@ int CommandLineParser::parse(int argc, char *argv[])
             use_module(mod);         // asign module id
             mod->init(mod, dstport); // initialize (must be called after use_module)
             Conf::mods.push_back(mod);
-            debug("Loaded module: <%u, %s>", mod->id, full_mod_name.c_str());
+            info("Loaded module: <%u, %s>", mod->id_, full_mod_name.c_str());
         }
         mod_name = strtok(NULL, ",");
     }

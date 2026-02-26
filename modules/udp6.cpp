@@ -69,7 +69,7 @@ void udp6_make(module_t *mod, struct ip6_hdr *ip6, uint8_t *data, uint8_t hop, u
     mark_raw = (uint16_t *)(data + udp_label_off);
     mark = (struct mark_t *)mark_raw;
     mark->time = time;
-    mark->mod_id = mod->id;
+    mark->mod_id = mod->id_;
     mark->hop = hop;
     *mark_raw = htons(*mark_raw);
     data += udp_payload_len;
@@ -100,9 +100,12 @@ uint16_t udp6_get_raw_mark(module_t *mod, const uint8_t *data, size_t data_len)
 }
 
 module_t module_udp6 = {
+    .id_ = 0,
     .name = "udp6",
     .description = "Standard UDP scan (default with DNS payload)",
+    .dport = 161,
     .protocol = IPPROTO_UDP,
+    .length = 0,
     .init = &udp6_init,
     .get_desc = &module_get_desc,
     .free = &module_free,

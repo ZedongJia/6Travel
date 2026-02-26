@@ -10,7 +10,7 @@
 
 typedef struct module_t
 {
-    uint8_t id;
+    uint8_t id_;
     const char *name;
     const char *description;
     /* destination port */

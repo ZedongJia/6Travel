@@ -69,6 +69,6 @@ void add_module(module_t *mod)
 
 void use_module(module_t *mod)
 {
-    mod->id = Module_ID++;
-    Reg_mod_names[mod->id] = mod->name;
+    mod->id_ = Module_ID++;
+    Reg_mod_names[mod->id_] = mod->name;
 }
