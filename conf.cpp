@@ -32,7 +32,7 @@ uint8_t Conf::max_hop = 15;
 
 int Conf::gap_time = 1000;     // ms
 int Conf::waiting_time = 5000; // ms
-int Conf::pps = 10;            // packets per second
+size_t Conf::pps = 10;            // packets per second
 
 /* input/output files */
 std::ifstream Conf::infile;  // input file

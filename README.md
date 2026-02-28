@@ -1,4 +1,4 @@
-# 6Travel - Find out the last responsive node on the path for the large-scale network diagnosis!
+# 6Travel - A Tool for Large-scale IPv6 Path Traversal Measurement
 
 > Are IPv6 Extension Headers Reliable?
 
@@ -20,7 +20,7 @@ make -C build
 
 ### Run 6Travel
 ```bash
-sudo ./build/6travel -i eth0 -m 1 -M 40 -p 50000 -o output_file.csv -d 80 -x icmpv6 input_ipv6_addresses.txt
+sudo ./build/6travel -i eth0 -m 1 -M 30 -p 50000 -o output_file.csv -d 80 -x icmpv6 input_ipv6_addresses.txt
 ```
 
 ## Datasets of 6Travel

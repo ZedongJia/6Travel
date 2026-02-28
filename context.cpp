@@ -51,7 +51,7 @@ void ProbeContext::add_blank_resp(const std::string &tgt, struct mark_t *mark, s
     }
 
     /* make the response for nth */
-    resp_stat->resps[mark->time] = {.ts = send_ts, .rtt = 0, .hop = 0, .type = UNSET, .code = 0};
+    resp_stat->resps[mark->time] = {.sender = "", .ts = send_ts, .rtt = 0, .hop = 0, .type = UNSET, .code = 0};
 
     /* point to this response */
     resp_stat->resp_ptr = &(resp_stat->resps[mark->time]);
@@ -170,11 +170,6 @@ enum probe_action_t ProbeContext::pruning(const std::string &tgt, uint8_t mod_id
     std::map<uint8_t, struct resp_stat_t> *hop_resps = &(probe_stat->hop_resps);
     struct resp_stat_t *presp;
 
-    /* skip the empty case */
-    if (hop_resps->empty())
-    {
-        goto label_probe;
-    }
     /* check done? */
     if (probe_stat->is_done)
     {
@@ -188,10 +183,16 @@ enum probe_action_t ProbeContext::pruning(const std::string &tgt, uint8_t mod_id
         return PA_PASS;
     }
 
+    /* skip the empty case */
+    if (hop_resps->empty())
+    {
+        return PA_PROBE;
+    }
+
     /* check whether probe reseted or not */
     if (probe_stat->probe == 0)
     {
-        goto label_probe;
+        return PA_PROBE;
     }
 
     presp = &(hop_resps->at(probe_stat->probe));
@@ -275,7 +276,6 @@ enum probe_action_t ProbeContext::pruning(const std::string &tgt, uint8_t mod_id
         return PA_WRITE;
     }
 
-label_probe:
     return PA_PROBE;
 }
 
@@ -298,7 +298,9 @@ uint8_t ProbeContext::searching(const std::string &tgt, uint8_t mod_id)
     {
         // end-to-end
         next_hop = probe_stat->high;
-        return next_hop;
+
+        // fix bug: time was not reset
+        goto label_return_next_hop;
     }
 
     /* define vars */
@@ -357,6 +359,8 @@ uint8_t ProbeContext::searching(const std::string &tgt, uint8_t mod_id)
             right = getmid(right + 1, high);
         }
     }
+
+label_return_next_hop:
     if (next_hop != 0)
     {
         /* update last sent */
@@ -435,7 +439,8 @@ void ProbeContext::add_tgt(const std::string &tgt)
     assert(tgt_stats_.find(tgt) == tgt_stats_.end());
 
     /* create target entry */
-    tgt_stats_[tgt] = {.last_sent = std::chrono::steady_clock::now(),
+    tgt_stats_[tgt] = {.probe_stats = {},
+                       .last_sent = std::chrono::steady_clock::now(),
                        .validate_resp =
                            {
                                .resps = {},
@@ -448,6 +453,7 @@ void ProbeContext::add_tgt(const std::string &tgt)
     {
         /* create module probe entry */
         tgt_stats_.at(tgt).probe_stats[mod->id_] = {
+            .hop_resps = {},
             .probe = 0,
             .ret = 0,
             .low = Conf::min_hop,

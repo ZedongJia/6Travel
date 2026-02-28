@@ -11,7 +11,7 @@ class ProbeController
 {
   private:
     Prober prober_;
-    int batch_size_;
+    size_t batch_size_;
     std::chrono::steady_clock::time_point start_time_;
     std::chrono::steady_clock::time_point time_point_;
     std::chrono::steady_clock::time_point now_;

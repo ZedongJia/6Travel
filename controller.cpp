@@ -11,10 +11,10 @@
 #include <thread>
 #include <vector>
 
-ProbeController::ProbeController() : prober_(), batch_size_(Conf::waiting_time * Conf::pps / 1000)
+ProbeController::ProbeController() : prober_(), batch_size_(Conf::pps)
 // ProbeController::ProbeController() : prober_(), batch_size_(Conf::pps)
 {
-    debug("Set probing batch size: %d", batch_size_);
+    debug("Set probing batch size: %ld", batch_size_);
 }
 
 /**

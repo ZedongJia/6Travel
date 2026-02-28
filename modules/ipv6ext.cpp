@@ -456,8 +456,8 @@ DefIPv6ExtChainAll(
     "Encapsulating Security Payload",
     IPPROTO_ESP,
     module,
-   "\x00\x00\x00\x00"
-   "\x00\x00\x00\x00"
+   "\x01\x02\x03\x04"
+   "\x01\x02\x03\x04"
     // data part...
    "\x00\x00\x00\x00"
    "\x00\x00\x00\x00"

@@ -51,7 +51,7 @@ class Conf
 
     static int gap_time;     // ms
     static int waiting_time; // ms
-    static int pps;          // packets per second
+    static size_t pps;          // packets per second
 
     /* input/output files */
     static std::ifstream infile;

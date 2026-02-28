@@ -3,7 +3,7 @@
 
 std::map<std::string, module_t *> Reg_mods;
 std::map<uint8_t, const char *> Reg_mod_names;
-static uint8_t Module_ID = 1;
+static uint8_t Module_ID = 0;
 
 extern "C"
 {
