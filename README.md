@@ -1,6 +1,6 @@
 # 6Travel - A Tool for Large-scale IPv6 Path Traversal Measurement
 
-> Are IPv6 Extension Headers Reliable?
+> IPv6 Extension Headers in the Wild: Reachability, Ossification, and Firewall Evasion
 
 ## Environment
 
@@ -19,15 +19,35 @@ make -C build
 ```
 
 ### Run 6Travel
+
 ```bash
-sudo ./build/6travel -i eth0 -m 1 -M 30 -p 50000 -o output_file.csv -d 80 -x icmpv6 input_ipv6_addresses.txt
+Usage: ./build/6travel [options] target_file
+Options:
+  -i, --interface <name>         Specify interface name
+  -s, --source-mac <mac>         Source MAC address
+  -S, --source-addr <addr>       Source IPv6 address
+  -g, --gateway-mac <name>       Gateway MAC address
+  -m, --min-hop <num>            Set minimum hop count (default: 1)
+  -M, --max-hop <num>            Set maximum hop count (default: 15)
+  -u, --upper-layer <name>       Upper layer protocol (icmpv6,tcp6,udp6;default icmpv6)
+  -w, --waiting-time <sec>       Set waiting time in seconds (default: 5)
+  -n, --num-probes <num>         Number of probes (default: 1)
+  -p, --packets-per-sec <n>      Set packets per second (default: 10)
+  -x, --modules <std,mod1,...>   Set probe module (std is the baseline module)
+  -l, --list-probe-modules       List probe modules
+  -d, --dest-port <num>          Set destination port (default: 80 for tcp6, 53 for udp6)
+  -o, --output-file <file>       Output file for results (default: result.txt)
+  -h, --help                     Show this help message
+  -D, --debug                    DEBUG (default: false)
+Example: ./build/6travel -i eth0 targets.txt
 ```
 
-## Datasets of 6Travel
+Comparable measurements (compare ICMPv6 packets carrying `Destination Options header` with standard ICMPv6 packets)
+```
+./build/6travel -i eth0 -x icmpv6,dst targets.txt
+```
 
-| Source  | #Hosts |  #AS   |  #BGP  |
-| :-----: | :----: | :----: | :----: |
-| Hitlist |  42M   | 14,440 | 46,878 |
+## Address Datasets and Measurement Results of this Paper
 
 ### Contact E-mail
 
