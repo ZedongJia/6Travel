@@ -258,6 +258,11 @@ int CommandLineParser::parse(int argc, char *argv[])
         fatal("Max hop cannot be zero when min hop is not zero");
     }
 
+    if (Conf::ul_protocol.empty())
+    {
+        fatal("UL protocol is not specified");
+    }
+
     if (modlist == nullptr)
     {
         fatal("Require probe module");
