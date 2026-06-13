@@ -59,6 +59,7 @@ module_t module_icmpv6 = {
     .length = 0,
     .init = &icmpv6_init,
     .get_desc = &module_get_desc,
+    .clone = &module_clone,
     .free = &module_free,
     .make = &icmpv6_make,
     .get_raw_mark = &icmpv6_get_raw_mark,

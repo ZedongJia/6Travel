@@ -283,13 +283,15 @@ int CommandLineParser::parse(int argc, char *argv[])
         }
         else
         {
-            module_t *mod = Reg_mods[full_mod_name];
-            use_module(mod);         // asign module id
-            mod->init(mod, dstport); // initialize (must be called after use_module)
+            module_t *mod = use_module(Reg_mods[full_mod_name]); // use module
+            mod->init(mod, dstport);                             // initialize (must be called after use_module)
             Conf::mods.push_back(mod);
-            info("Loaded module: <%u, %s>", mod->id_, full_mod_name.c_str());
         }
         mod_name = strtok(NULL, ",");
+    }
+    for (module_t *mod : Conf::mods)
+    {
+        info("Loaded module: <%u, %s>", mod->id_, mod->name);
     }
 
     if (Conf::mods.size() > 1)

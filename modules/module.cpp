@@ -1,8 +1,9 @@
 #include "./module.h"
 #include "../conf.h"
+#include <cstdlib>
 
 std::map<std::string, module_t *> Reg_mods;
-std::map<uint8_t, const char *> Reg_mod_names;
+std::map<uint8_t, module_t *> Use_mods;
 static uint8_t Module_ID = 0;
 
 extern "C"
@@ -21,9 +22,28 @@ void init_modules()
     load_ipv6ext_module();
 }
 
+module_t *module_clone(module_t *mod)
+{
+    module_t *new_module = (module_t *)malloc(sizeof(module_t));
+    new_module->id_ = 0;
+    new_module->name = mod->name;
+    new_module->description = mod->description;
+    new_module->dport = mod->dport;
+    new_module->protocol = mod->protocol;
+    new_module->length = mod->length;
+    new_module->init = mod->init;
+    new_module->get_desc = mod->get_desc;
+    new_module->clone = mod->clone;
+    new_module->free = mod->free;
+    new_module->make = mod->make;
+    new_module->get_raw_mark = mod->get_raw_mark;
+    new_module->fields = nullptr;
+    return new_module;
+}
+
 void module_free(module_t *mod)
 {
-    (void)mod;
+    free(mod);
 }
 
 std::string module_get_desc(module_t *mod)
@@ -42,7 +62,7 @@ uint16_t module_get_raw_mark(module_t *mod, const uint8_t *data, size_t data_len
 
 void free_modules()
 {
-    for (auto &pair : Reg_mods)
+    for (auto &pair : Use_mods)
     {
         pair.second->free(pair.second);
     }
@@ -71,8 +91,10 @@ void add_module(module_t *mod)
     Reg_mods[mod->name] = mod;
 }
 
-void use_module(module_t *mod)
+struct module_t *use_module(module_t *mod)
 {
-    mod->id_ = Module_ID++;
-    Reg_mod_names[mod->id_] = mod->name;
+    module_t *new_mod = mod->clone(mod);
+    new_mod->id_ = Module_ID++;
+    Use_mods[new_mod->id_] = new_mod;
+    return new_mod;
 }

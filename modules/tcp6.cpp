@@ -93,6 +93,7 @@ module_t module_tcp6 = {
     .length = 0,
     .init = &tcp6_init,
     .get_desc = &module_get_desc,
+    .clone = &module_clone,
     .free = &module_free,
     .make = &tcp6_make,
     .get_raw_mark = &tcp6_get_raw_mark,

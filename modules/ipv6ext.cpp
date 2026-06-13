@@ -66,9 +66,26 @@ std::string ipv6ext_get_desc(module_t *mod)
     return module_get_desc(mod) + "/" + fields->mod.get_desc(&fields->mod);
 }
 
+struct module_t *ipv6ext_clone(struct module_t *mod)
+{
+    ipv6ext_fields_t *fields = (ipv6ext_fields_t *)malloc(sizeof(ipv6ext_fields_t));
+    ipv6ext_fields_t *origin = (ipv6ext_fields_t *)mod->fields;
+    fields->mod = origin->mod;
+    fields->ext = origin->ext;
+    fields->ext_len = origin->ext_len;
+    fields->nh_off = origin->nh_off;
+
+    struct module_t *new_module = module_clone(mod);
+    new_module->fields = fields;
+    return new_module;
+}
+
 void ipv6ext_free(module_t *mod)
 {
-    (void)mod;
+    ipv6ext_fields_t *fields = (ipv6ext_fields_t *)mod->fields;
+    free(fields);
+    mod->fields = nullptr;
+    module_free(mod);
 }
 
 void ipv6ext_make(module_t *mod, struct ip6_hdr *ip6, uint8_t *data, uint8_t hop, uint8_t time)
@@ -142,6 +159,7 @@ uint16_t ipv6esp_get_raw_mark(struct module_t *mod, const uint8_t *data, size_t 
     def_ext_len,\
     def_nh_off,\
     def_init,\
+    def_clone,\
     def_free,\
     def_make,\
     def_get_mark\
@@ -162,6 +180,7 @@ uint16_t ipv6esp_get_raw_mark(struct module_t *mod, const uint8_t *data, size_t 
         .length = 0,\
         .init = &def_init,\
         .get_desc = &ipv6ext_get_desc,\
+        .clone = &def_clone,\
         .free = &def_free,\
         .make = &def_make,\
         .get_raw_mark = &def_get_mark,\
@@ -177,6 +196,7 @@ uint16_t ipv6esp_get_raw_mark(struct module_t *mod, const uint8_t *data, size_t 
     def_ext_len,\
     def_nh_off,\
     def_init,\
+    def_clone,\
     def_free,\
     def_make,\
     def_get_mark\
@@ -190,6 +210,7 @@ uint16_t ipv6esp_get_raw_mark(struct module_t *mod, const uint8_t *data, size_t 
         def_ext_len,\
         def_nh_off,\
         def_init,\
+        def_clone,\
         def_free,\
         def_make,\
         def_get_mark\
@@ -203,6 +224,7 @@ uint16_t ipv6esp_get_raw_mark(struct module_t *mod, const uint8_t *data, size_t 
         def_ext_len,\
         def_nh_off,\
         def_init,\
+        def_clone,\
         def_free,\
         def_make,\
         def_get_mark)\
@@ -215,6 +237,7 @@ uint16_t ipv6esp_get_raw_mark(struct module_t *mod, const uint8_t *data, size_t 
         def_ext_len,\
         def_nh_off,\
         def_init,\
+        def_clone,\
         def_free,\
         def_make,\
         def_get_mark)\
@@ -231,6 +254,7 @@ DefIPv6ExtChainAll(
     8,
     0,
     ipv6ext_init,
+    ipv6ext_clone,
     ipv6ext_free,
     ipv6ext_make,
     module_get_raw_mark
@@ -244,6 +268,7 @@ DefIPv6ExtChainAll(
     8,
     0,
     ipv6frag_init,
+    ipv6ext_clone,
     ipv6ext_free,
     ipv6ext_make,
     module_get_raw_mark
@@ -261,6 +286,7 @@ DefIPv6ExtChainAll(
     8,
     0,
     ipv6ext_init,
+    ipv6ext_clone,
     ipv6ext_free,
     ipv6ext_make,
     module_get_raw_mark
@@ -278,6 +304,7 @@ DefIPv6ExtChainAll(
     8,
     0,
     ipv6ext_init,
+    ipv6ext_clone,
     ipv6ext_free,
     ipv6ext_make,
     module_get_raw_mark
@@ -295,6 +322,7 @@ DefIPv6ExtChainAll(
     8,
     0,
     ipv6ext_init,
+    ipv6ext_clone,
     ipv6ext_free,
     ipv6ext_make,
     module_get_raw_mark
@@ -310,6 +338,7 @@ DefIPv6ExtChainAll(
     24,
     0,
     ipv6ext_init,
+    ipv6ext_clone,
     ipv6ext_free,
     ipv6ro_make,
     module_get_raw_mark
@@ -323,6 +352,7 @@ DefIPv6ExtChainAll(
     8,
     0,
     ipv6ext_init,
+    ipv6ext_clone,
     ipv6ext_free,
     ipv6ext_make,
     module_get_raw_mark
@@ -341,6 +371,7 @@ DefIPv6ExtChainAll(
     8,
     0,
     ipv6ext_init,
+    ipv6ext_clone,
     ipv6ext_free,
     ipv6mh_make,
     module_get_raw_mark
@@ -372,6 +403,7 @@ DefIPv6ExtChainAll(
     48,
     0,
     ipv6ext_init,
+    ipv6ext_clone,
     ipv6ext_free,
     // hip has the same checksum calculation as mh
     ipv6mh_make,
@@ -391,6 +423,7 @@ DefIPv6ExtChainAll(
     8,
     0,
     ipv6ext_init,
+    ipv6ext_clone,
     ipv6ext_free,
     ipv6ext_make,
     module_get_raw_mark
@@ -426,6 +459,7 @@ DefIPv6ExtChainAll(
     24,
     0,
     ipv6ext_init,
+    ipv6ext_clone,
     ipv6ext_free,
     ipv6ext_make,
     module_get_raw_mark
@@ -468,6 +502,7 @@ DefIPv6ExtChainAll(
     0,
     0,
     ipv6esp_init,
+    ipv6ext_clone,
     ipv6ext_free,
     ipv6esp_make,
     ipv6esp_get_raw_mark
@@ -486,6 +521,7 @@ DefIPv6ExtChainAll(
     32,
     0,
     ipv6ext_init,
+    ipv6ext_clone,
     ipv6ext_free,
     ipv6ext_make,
     module_get_raw_mark
@@ -504,6 +540,7 @@ DefIPv6ExtChainAll(
     64,
     0,
     ipv6ext_init,
+    ipv6ext_clone,
     ipv6ext_free,
     ipv6ext_make,
     module_get_raw_mark
@@ -524,6 +561,7 @@ DefIPv6ExtChainAll(
     96,
     0,
     ipv6ext_init,
+    ipv6ext_clone,
     ipv6ext_free,
     ipv6ext_make,
     module_get_raw_mark
@@ -542,6 +580,7 @@ DefIPv6ExtChainAll(
     128,
     0,
     ipv6ext_init,
+    ipv6ext_clone,
     ipv6ext_free,
     ipv6ext_make,
     module_get_raw_mark
@@ -560,6 +599,7 @@ DefIPv6ExtChainAll(
     32,
     24,
     ipv6ext_init,
+    ipv6ext_clone,
     ipv6ext_free,
     ipv6ext_make,
     module_get_raw_mark
@@ -577,6 +617,7 @@ DefIPv6ExtChainAll(
     64,
     56,
     ipv6ext_init,
+    ipv6ext_clone,
     ipv6ext_free,
     ipv6ext_make,
     module_get_raw_mark
@@ -596,6 +637,7 @@ DefIPv6ExtChainAll(
     96,
     88,
     ipv6ext_init,
+    ipv6ext_clone,
     ipv6ext_free,
     ipv6ext_make,
     module_get_raw_mark
@@ -613,6 +655,7 @@ DefIPv6ExtChainAll(
     128,
     120,
     ipv6ext_init,
+    ipv6ext_clone,
     ipv6ext_free,
     ipv6ext_make,
     module_get_raw_mark

@@ -64,7 +64,7 @@ void ProbeContext::add_blank_resp(const std::string &tgt, struct mark_t *mark, s
           "\n\thop=%u,"
           "\n\tts=%.6f"
           "\n\t}",
-          SENT, tgt_stat->is_validating, tgt.c_str(), mark->time, Reg_mod_names[mark->mod_id], mark->hop,
+          SENT, tgt_stat->is_validating, tgt.c_str(), mark->time, Use_mods[mark->mod_id]->name, mark->hop,
           send_ts.tv_sec + send_ts.tv_usec / 1000000.0);
 }
 
@@ -159,7 +159,7 @@ void ProbeContext::update_resp(const std::string &tgt, struct mark_t *mark, cons
           "\n\trtt=%.2fms"
           "\n\t}",
           RECV, tgt_stat->is_validating, resp_type, sender.c_str(), tgt.c_str(), mark->time,
-          Reg_mod_names[mark->mod_id], mark->hop, resp->rtt);
+          Use_mods[mark->mod_id]->name, mark->hop, resp->rtt);
 }
 
 enum probe_action_t ProbeContext::pruning(const std::string &tgt, uint8_t mod_id)
@@ -214,7 +214,7 @@ enum probe_action_t ProbeContext::pruning(const std::string &tgt, uint8_t mod_id
                   "\n\tmod=%s,"
                   "\n\thop=%d,"
                   "\n\t}",
-                  TIMEOUT, tgt.c_str(), Reg_mod_names[mod_id], probe_stat->probe);
+                  TIMEOUT, tgt.c_str(), Use_mods[mod_id]->name, probe_stat->probe);
         }
         else
         {
@@ -232,7 +232,7 @@ enum probe_action_t ProbeContext::pruning(const std::string &tgt, uint8_t mod_id
               "\n\tmod=%s,"
               "\n\tlow ptr=%d->%d,"
               "\n\t}",
-              MOVE, tgt.c_str(), Reg_mod_names[mod_id], probe_stat->low, probe_stat->probe + 1);
+              MOVE, tgt.c_str(), Use_mods[mod_id]->name, probe_stat->low, probe_stat->probe + 1);
         probe_stat->low = probe_stat->probe + 1;
         // probe_stat.ret = probe_stat.probe;
         probe_stat->probe = 0;
@@ -248,7 +248,7 @@ enum probe_action_t ProbeContext::pruning(const std::string &tgt, uint8_t mod_id
               "\n\tmod=%s,"
               "\n\thigh ptr=%d->%d,"
               "\n\t}",
-              MOVE, tgt.c_str(), Reg_mod_names[mod_id], probe_stat->high, probe_stat->high - 1);
+              MOVE, tgt.c_str(), Use_mods[mod_id]->name, probe_stat->high, probe_stat->high - 1);
         probe_stat->high--;
         probe_stat->probe = 0;
     }
@@ -263,7 +263,7 @@ enum probe_action_t ProbeContext::pruning(const std::string &tgt, uint8_t mod_id
               "\n\tmod=%s,"
               "\n\tlow ptr=%d->%d,"
               "\n\t}",
-              MOVE, tgt.c_str(), Reg_mod_names[mod_id], probe_stat->low, probe_stat->low + 1);
+              MOVE, tgt.c_str(), Use_mods[mod_id]->name, probe_stat->low, probe_stat->low + 1);
         probe_stat->low++;
         probe_stat->probe = 0;
     }
@@ -321,7 +321,7 @@ uint8_t ProbeContext::searching(const std::string &tgt, uint8_t mod_id)
               "\n\trange=[%d,%d],"
               "\n\tchoose=%d,"
               "\n\t}",
-              CHECK, tgt.c_str(), Reg_mod_names[mod_id], probe + 1, high, right);
+              CHECK, tgt.c_str(), Use_mods[mod_id]->name, probe + 1, high, right);
     }
     else
     {
@@ -335,7 +335,7 @@ uint8_t ProbeContext::searching(const std::string &tgt, uint8_t mod_id)
               "\n\trange=[%d,%d],"
               "\n\tchoose=%d(init),"
               "\n\t}",
-              CHECK, tgt.c_str(), Reg_mod_names[mod_id], low, high, right);
+              CHECK, tgt.c_str(), Use_mods[mod_id]->name, low, high, right);
     }
 
     while (right <= high)
@@ -355,7 +355,7 @@ uint8_t ProbeContext::searching(const std::string &tgt, uint8_t mod_id)
                   "\n\trange=[%d,%d],"
                   "\n\tchoose=%d,"
                   "\n\t}",
-                  CHECK, tgt.c_str(), Reg_mod_names[mod_id], right + 1, high, getmid(right + 1, high));
+                  CHECK, tgt.c_str(), Use_mods[mod_id]->name, right + 1, high, getmid(right + 1, high));
             right = getmid(right + 1, high);
         }
     }
