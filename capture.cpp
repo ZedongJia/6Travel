@@ -67,12 +67,14 @@ void AsyncSniffer::stop_capture()
 
 void *AsyncSniffer::capturing(void *data)
 {
+    (void)data;
     pcap_loop(handle, -1, packet_handler, NULL);
     return nullptr;
 }
 
 void AsyncSniffer::packet_handler(u_char *user_data, const struct pcap_pkthdr *pkthdr, const u_char *packet)
 {
+    (void)user_data;
     /*
     Only receive specific upper-layer protocol and icmpv6 error message
     */

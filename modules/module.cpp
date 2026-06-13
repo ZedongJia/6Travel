@@ -23,6 +23,7 @@ void init_modules()
 
 void module_free(module_t *mod)
 {
+    (void)mod;
 }
 
 std::string module_get_desc(module_t *mod)
@@ -32,6 +33,9 @@ std::string module_get_desc(module_t *mod)
 
 uint16_t module_get_raw_mark(module_t *mod, const uint8_t *data, size_t data_len)
 {
+    (void)mod;
+    (void)data;
+    (void)data_len;
     fatal("Call unimplemented module_get_label()");
     return 0;
 }

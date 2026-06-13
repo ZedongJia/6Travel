@@ -68,6 +68,7 @@ std::string ipv6ext_get_desc(module_t *mod)
 
 void ipv6ext_free(module_t *mod)
 {
+    (void)mod;
 }
 
 void ipv6ext_make(module_t *mod, struct ip6_hdr *ip6, uint8_t *data, uint8_t hop, uint8_t time)

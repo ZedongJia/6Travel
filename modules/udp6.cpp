@@ -87,6 +87,7 @@ void udp6_make(module_t *mod, struct ip6_hdr *ip6, uint8_t *data, uint8_t hop, u
 
 uint16_t udp6_get_raw_mark(module_t *mod, const uint8_t *data, size_t data_len)
 {
+    (void)mod;
     if (data_len < sizeof(struct udphdr) + udp_payload_len)
         return 0;
     struct udphdr *udp6 = (struct udphdr *)data;

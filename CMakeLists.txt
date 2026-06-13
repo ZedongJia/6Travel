@@ -4,7 +4,7 @@ project(6travel)
 
 
 set(CMAKE_CXX_STANDARD 20)
-set(CMAKE_CXX_FLAGS "${CMAKE_CXX_FLAGS} -ggdb3 -Wall -Wextra -pedantic")
+set(CMAKE_CXX_FLAGS "${CMAKE_CXX_FLAGS} -O2 -ggdb3 -Wall -Wextra -pedantic")
 
 # 查找并链接pcap库
 find_package(PkgConfig REQUIRED)

@@ -11,7 +11,7 @@
 #include <thread>
 #include <vector>
 
-ProbeController::ProbeController() : prober_(), batch_size_(Conf::pps)
+ProbeController::ProbeController() : prober_(), batch_size_(5 * Conf::pps)
 // ProbeController::ProbeController() : prober_(), batch_size_(Conf::pps)
 {
     debug("Set probing batch size: %ld", batch_size_);

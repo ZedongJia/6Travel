@@ -4,6 +4,7 @@
 
 void icmpv6_init(module_t *mod, int dport)
 {
+    (void)dport;
     mod->length = sizeof(struct icmp6_hdr) + ANNOTATION_LEN;
 }
 
@@ -37,6 +38,7 @@ void icmpv6_make(module_t *mod, struct ip6_hdr *ip6, uint8_t *data, uint8_t hop,
 
 uint16_t icmpv6_get_raw_mark(module_t *mod, const uint8_t *data, size_t data_len)
 {
+    (void)mod;
     if (data_len < sizeof(struct icmp6_hdr))
         return 0;
     struct icmp6_hdr *icmp6 = (struct icmp6_hdr *)data;
