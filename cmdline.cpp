@@ -304,7 +304,7 @@ int CommandLineParser::parse(int argc, char *argv[])
                       << "," << mod->name << "_code"
                       << "," << mod->name << "_rtt";
     }
-    Conf::outfile << ",changed" << std::endl;
+    Conf::outfile << std::endl;
 
     return 0;
 }
