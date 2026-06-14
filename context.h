@@ -62,8 +62,6 @@ struct tgt_stat_t
 {
     std::map<uint8_t, struct probe_stat_t> probe_stats; // module -> stat
     std::chrono::steady_clock::time_point last_sent;    // last sent time (low speed control)
-    struct resp_stat_t validate_resp;                   // response for validate
-    bool is_validating;                                 // validation action
 };
 
 class ProbeContext
@@ -78,8 +76,6 @@ class ProbeContext
                             uint8_t resp_code, struct timeval recv_ts);
     static enum probe_action_t pruning(const std::string &tgt, uint8_t mod_id);
     static uint8_t searching(const std::string &tgt, uint8_t mod_id);
-    static enum probe_action_t validate(const std::string &tgt);
-    static uint8_t get_validate_hop(const std::string &tgt, uint8_t mod_id);
     static void add_tgt(const std::string &tgt);
     static void erase_tgt(const std::string &tgt);
 };

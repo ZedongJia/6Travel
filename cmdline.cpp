@@ -294,13 +294,6 @@ int CommandLineParser::parse(int argc, char *argv[])
         info("Loaded module: <%u, %s>", mod->id_, mod->name);
     }
 
-    if (Conf::mods.size() > 1)
-    {
-        Conf::enable_validate = true;
-        info("Enable validation");
-        Conf::bl_mod = Conf::mods.at(0);
-    }
-
     /* print hop,mod_sender,mod_type,mod_code,mod_rtt */
     Conf::outfile << "tgt";
     for (auto &mod : Conf::mods)

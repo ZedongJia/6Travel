@@ -58,7 +58,6 @@ class Conf
     static std::ofstream outfile;
 
     static std::vector<module_t *> mods;
-    static struct module_t *bl_mod;
 
     /* identify flow*/
     static int flowid;
@@ -74,9 +73,6 @@ class Conf
 
     /* number of probes */
     static uint8_t times;
-
-    /* enable validate */
-    static bool enable_validate;
 };
 
 #endif // IFCONF_H

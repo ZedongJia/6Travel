@@ -5,7 +5,6 @@
 #include "utils.h"
 #include <chrono>
 #include <cmath>
-#include <cstddef>
 #include <cstdint>
 #include <string>
 #include <thread>
@@ -122,27 +121,7 @@ void ProbeController::perform_probe()
             /* validate path */
             if (num_mod_done == Conf::mods.size())
             {
-                enum probe_action_t action = ProbeContext::validate(dst);
-                /* apply validation */
-                switch (action)
-                {
-                case PA_PROBE: {
-                    wrap_probe_(dst, Conf::bl_mod, ProbeContext::get_validate_hop(dst, Conf::bl_mod->id_));
-                    break;
-                }
-                case PA_WRITE: {
-                    rm_dsts.insert(dst);
-                    break;
-                }
-                case PA_PASS: {
-                    break;
-                }
-                default: {
-                    /* never reach here */
-                    fatal("Unknown validate action");
-                    break;
-                }
-                }
+                rm_dsts.insert(dst);
             }
         }
 

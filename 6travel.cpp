@@ -1,6 +1,5 @@
 #include "capture.h"
 #include "cmdline.h"
-#include "conf.h"
 #include "controller.h"
 #include "utils.h"
 #include "modules/module.h"
