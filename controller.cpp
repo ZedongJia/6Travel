@@ -4,13 +4,11 @@
 #include "prober.h"
 #include "utils.h"
 #include <chrono>
-#include <cmath>
 #include <cstdint>
 #include <string>
-#include <thread>
 #include <vector>
 
-ProbeController::ProbeController() : prober_(), batch_size_(5 * Conf::pps)
+ProbeController::ProbeController() : prober_(), batch_size_(2 * Conf::pps)
 // ProbeController::ProbeController() : prober_(), batch_size_(Conf::pps)
 {
     debug("Set probing batch size: %ld", batch_size_);
@@ -30,30 +28,22 @@ void ProbeController::wrap_probe_(const std::string &dst, struct module_t *mod, 
     total_probe_ += Conf::times;
 }
 
-void ProbeController::rate_limit_()
+void ProbeController::report_progress_()
 {
-    now_ = std::chrono::steady_clock::now();
-    elapsed_ms_ = std::chrono::duration_cast<std::chrono::milliseconds>(now_ - time_point_);
+    auto now = std::chrono::steady_clock::now();
+    auto elapsed_ms = std::chrono::duration_cast<std::chrono::milliseconds>(now - last_report_).count();
 
-    if (pps_ >= Conf::pps && elapsed_ms_.count() < 1000)
+    if (elapsed_ms >= 1000)
     {
-        // control the rate
-        std::this_thread::sleep_for(std::chrono::milliseconds(1000 - elapsed_ms_.count()));
-        now_ = std::chrono::steady_clock::now();
-        elapsed_ms_ = std::chrono::duration_cast<std::chrono::milliseconds>(now_ - time_point_);
-    }
+        double total_elapsed_s =
+            std::chrono::duration_cast<std::chrono::milliseconds>(now - start_time_).count() / 1000.0;
+        double avg_pps = (total_elapsed_s > 0) ? (double)total_probe_ / total_elapsed_s : 0.0;
 
-    if (elapsed_ms_.count() >= 1000)
-    {
-        // report per 1 second
-        info("%ld addresses processed, pps: %ld, avg pps: %ld (time cost: %lf s)", total_done_, pps_,
-             long(total_probe_ /
-                  (std::chrono::duration_cast<std::chrono::milliseconds>(now_ - start_time_).count() / 1000.0)),
-             std::chrono::duration_cast<std::chrono::milliseconds>(now_ - start_time_).count() / 1000.0);
+        info("%ld addresses processed, pps: %ld, avg pps: %.0f (time cost: %.3f s)", total_done_, pps_, avg_pps,
+             total_elapsed_s);
 
-        // a new start
         pps_ = 0;
-        time_point_ = now_;
+        last_report_ = now;
     }
 }
 
@@ -83,7 +73,7 @@ void ProbeController::perform_probe()
     push_tgt_(buf, dsts);
 
     /* init time */
-    start_time_ = time_point_ = std::chrono::steady_clock::now();
+    start_time_ = last_report_ = std::chrono::steady_clock::now();
 
     /* Start probing */
     while (!dsts.empty())
@@ -114,8 +104,8 @@ void ProbeController::perform_probe()
                     break;
                 }
                 }
-                // add rate limit
-                rate_limit_();
+                // report progress (rate pacing is handled inside Prober)
+                report_progress_();
             }
 
             /* validate path */

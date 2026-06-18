@@ -3,6 +3,7 @@
 #include "context.h"
 #include "utils.h"
 #include <arpa/inet.h>
+#include <chrono>
 #include <cstdint>
 #include <net/ethernet.h>
 #include <net/if.h>
@@ -12,6 +13,7 @@
 #include <netinet/tcp.h>
 #include <netinet/udp.h>
 #include <sys/time.h>
+#include <thread>
 #include <unistd.h>
 
 Prober::Prober()
@@ -42,6 +44,49 @@ Prober::Prober()
     sll_.sll_ifindex = if_nametoindex(Conf::if_name.c_str());
     memcpy(sll_.sll_addr, Conf::src_mac, 6 * sizeof(uint8_t));
     sll_.sll_halen = ETH_ALEN;
+
+    /* per-packet rate pacing setup */
+    fast_mode_ = (Conf::pps >= SLOW_THRESHOLD);
+    interval_ns_ = (long)(1000000000.0 / (double)Conf::pps);
+    info("Rate pacing: %s mode, target %zu pps, interval %ld ns",
+         fast_mode_ ? "busy-wait (deadline poll)" : "nanosleep", Conf::pps, interval_ns_);
+}
+
+void Prober::pace_()
+{
+    /* Lazy-init the absolute anchor on the first packet so pacing aligns to
+       the actual start of transmission (no false delay before packet #1). */
+    if (!paced_inited_)
+    {
+        next_send_ = std::chrono::steady_clock::now();
+        paced_inited_ = true;
+    }
+    next_send_ += std::chrono::nanoseconds(interval_ns_);
+
+    if (fast_mode_)
+    {
+        /* Fast mode: time-driven busy-wait.
+           Poll the wall clock until the deadline is reached.
+           - Automatically adapts to CPU speed / frequency scaling / load.
+           - Accurate from the very first packet (no calibration phase).
+           - PAUSE hint reduces power and pipeline contention on x86. */
+#if defined(__x86_64__) || defined(__i386__)
+        while (std::chrono::steady_clock::now() < next_send_)
+        {
+            __builtin_ia32_pause();
+        }
+#else
+        while (std::chrono::steady_clock::now() < next_send_)
+        {
+            /* pure spin on other architectures */
+        }
+#endif
+    }
+    else
+    {
+        /* Slow mode: relinquish the CPU until the next deadline. */
+        std::this_thread::sleep_until(next_send_);
+    }
 }
 
 int Prober::send_probe(const std::string &dst, struct module_t *mod, int hop)
@@ -85,6 +130,9 @@ int Prober::send_probe(const std::string &dst, struct module_t *mod, int hop)
         {
             fatal("%s: error: %s", __func__, strerror(errno));
         }
+
+        /* uniform per-packet pacing */
+        pace_();
     }
 
     return 0;

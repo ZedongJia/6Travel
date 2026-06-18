@@ -3,6 +3,7 @@
 
 #include "conf.h"
 #include <chrono>
+#include <cstdint>
 #include <netpacket/packet.h>
 #include <string>
 
@@ -25,6 +26,16 @@ class Prober
     struct ip6_hdr *ip6_;
     uint8_t *ip6_payload_;
     int send_socket_;
+
+    /* Per-packet rate pacing */
+    static constexpr size_t SLOW_THRESHOLD = 50; // pps boundary: < 50 uses sleep
+
+    bool fast_mode_ = false;   // Conf::pps >= SLOW_THRESHOLD
+    long interval_ns_ = 0;     // per-packet interval in ns (1e9 / pps)
+    bool paced_inited_ = false; // lazy anchor for the first packet
+    std::chrono::steady_clock::time_point next_send_; // absolute deadline for next packet
+
+    void pace_(); // apply per-packet throttle after each sendto
 };
 
 #endif // PROBER_H
