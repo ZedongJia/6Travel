@@ -70,20 +70,34 @@ void free_modules()
 
 module_t *module_ul_mod()
 {
-    return Reg_mods[Conf::ul_protocol];
+    // Return the initialised clone from Conf::mods (whose `length`
+    // field was set by <mod>_init after the -x parsing).  Falling
+    // back to the un-initialised prototype in Reg_mods (which has
+    // length==0) would make tcp6_get_raw_mark under-count the
+    // annotation trailer by (tcphdr + option_len) bytes and derive a
+    // wrong raw_mark from the response ack_seq.
+    for (auto *m : Conf::mods) {
+        if (m && m->name == Conf::ul_protocol) {
+            return m;
+        }
+    }
+    return Reg_mods[Conf::ul_protocol];  // fallback (shouldn't happen)
 }
 
 module_t *module_esp_mod()
 {
-    if (Conf::ul_protocol == "icmpv6")
-        return Reg_mods["esp_icmpv6"];
-    else if (Conf::ul_protocol == "tcp6")
-        return Reg_mods["esp_tcp6"];
-    else if (Conf::ul_protocol == "udp6")
-        return Reg_mods["esp_udp6"];
-    else
-        // never trigger it
-        return nullptr;
+    std::string want;
+    if (Conf::ul_protocol == "icmpv6")     want = "esp_icmpv6";
+    else if (Conf::ul_protocol == "tcp6")  want = "esp_tcp6";
+    else if (Conf::ul_protocol == "udp6")  want = "esp_udp6";
+    else return nullptr;
+
+    for (auto *m : Conf::mods) {
+        if (m && m->name == want) {
+            return m;
+        }
+    }
+    return Reg_mods[want];  // fallback
 }
 
 void add_module(module_t *mod)
