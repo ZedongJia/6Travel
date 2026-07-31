@@ -1,6 +1,6 @@
-# 6Travel - A Tool for Large-scale IPv6 Path Traversal Measurement
+# 6Travel - A Tool for Large-scale IPv6 Signal-Oriented Measurement
 
-> IPv6 Extension Headers in the Wild: Reachability, Ossification, and Firewall Evasion
+> How IPv6 Extension Headers Behave in the Wild: Filtering, Bypass Surfaces, and Device Fingerprints 
 
 ## Environment
 
