@@ -20,6 +20,22 @@ std::mutex ProbeContext::context_mutex_;
 #define CHECK   "\033[1;35mCheck\033[0m"
 // clang-format on
 
+const char *resp_class_name(uint8_t rc)
+{
+    switch (rc)
+    {
+    case RC_UNSET:       return "unset";
+    case RC_TIMEOUT:     return "timeout";
+    case RC_ICMP6_REPLY: return "icmp6_reply";
+    case RC_ICMP6_ERR:   return "icmp6_err";
+    case RC_TCP_SYNACK:  return "tcp_synack";
+    case RC_TCP_RSTACK:  return "tcp_rstack";
+    case RC_TCP_OTHER:   return "tcp_other";
+    case RC_UDP_REPLY:   return "udp_reply";
+    default:             return "unknown";
+    }
+}
+
 void ProbeContext::add_blank_resp(const std::string &tgt, struct mark_t *mark, struct timeval send_ts)
 {
     struct tgt_stat_t *tgt_stat;
@@ -44,7 +60,13 @@ void ProbeContext::add_blank_resp(const std::string &tgt, struct mark_t *mark, s
     resp_stat = &(probe_stat->hop_resps.at(mark->hop));
 
     /* make the response for nth */
-    resp_stat->resps[mark->time] = {.sender = "", .ts = send_ts, .rtt = 0, .hop = 0, .type = UNSET, .code = 0};
+    resp_stat->resps[mark->time] = {.sender = "",
+                                    .ts = send_ts,
+                                    .rtt = 0,
+                                    .hop = 0,
+                                    .rclass = RC_UNSET,
+                                    .icmp_type = (uint8_t)-1,
+                                    .icmp_code = (uint8_t)-1};
 
     /* point to this response */
     resp_stat->resp_ptr = &(resp_stat->resps[mark->time]);
@@ -60,8 +82,8 @@ void ProbeContext::add_blank_resp(const std::string &tgt, struct mark_t *mark, s
           send_ts.tv_sec + send_ts.tv_usec / 1000000.0);
 }
 
-void ProbeContext::update_resp(const std::string &tgt, struct mark_t *mark, const std::string sender, uint8_t resp_type,
-                               uint8_t resp_code, struct timeval recv_ts)
+void ProbeContext::update_resp(const std::string &tgt, struct mark_t *mark, const std::string sender,
+                               uint8_t rclass, uint8_t icmp_type, uint8_t icmp_code, struct timeval recv_ts)
 {
     struct tgt_stat_t *tgt_stat;
     struct probe_stat_t *probe_stat;
@@ -100,7 +122,7 @@ void ProbeContext::update_resp(const std::string &tgt, struct mark_t *mark, cons
     resp = &(resp_stat->resps[mark->time]);
 
     /* check duplicate response? */
-    if (resp->type != UNSET)
+    if (resp->rclass != RC_UNSET)
     {
         return;
     }
@@ -114,9 +136,14 @@ void ProbeContext::update_resp(const std::string &tgt, struct mark_t *mark, cons
         return;
     }
 
-    if (resp_type != ICMP6_TIME_EXCEEDED)
+    // Any class except an ICMPv6 Time-Exceeded (transit) reply is terminal
+    // for this probe: either the target answered (echo reply / SYN-ACK /
+    // RST-ACK / UDP reply), or a middlebox gave a definitive verdict
+    // (admin-prohibited, PTB, parameter-problem).  Only TE means "keep
+    // walking further along the path", so it does NOT set is_done.
+    bool is_te = (rclass == RC_ICMP6_ERR && icmp_type == ICMP6_TIME_EXCEEDED);
+    if (!is_te)
     {
-        // DU / PP / PTB / TE (loop)
         probe_stat->is_done = true;
     }
     probe_stat->ret = mark->hop;
@@ -126,12 +153,13 @@ void ProbeContext::update_resp(const std::string &tgt, struct mark_t *mark, cons
     resp_stat->resp_ptr = resp;
 
     resp->sender = sender;
-    resp->type = resp_type;
-    resp->code = resp_code;
+    resp->rclass = rclass;
+    resp->icmp_type = icmp_type;
+    resp->icmp_code = icmp_code;
     resp->hop = mark->hop;
     resp->rtt = rtt;
     debug("%s {"
-          "\n\ttype=%u,"
+          "\n\tclass=%s,"
           "\n\tfrom=%s,"
           "\n\torgin-tgt=%s,"
           "\n\ttime=%u,"
@@ -139,7 +167,8 @@ void ProbeContext::update_resp(const std::string &tgt, struct mark_t *mark, cons
           "\n\thop=%u,"
           "\n\trtt=%.2fms"
           "\n\t}",
-          RECV, resp_type, sender.c_str(), tgt.c_str(), mark->time, Use_mods[mark->mod_id]->name, mark->hop, resp->rtt);
+          RECV, resp_class_name(rclass), sender.c_str(), tgt.c_str(), mark->time, Use_mods[mark->mod_id]->name,
+          mark->hop, resp->rtt);
 }
 
 enum probe_action_t ProbeContext::pruning(const std::string &tgt, uint8_t mod_id)
@@ -188,7 +217,7 @@ enum probe_action_t ProbeContext::pruning(const std::string &tgt, uint8_t mod_id
         {
             /* Timeout */
             presp->has_resp = true;
-            presp->resp_ptr->type = TIMEOUT_TYPE;
+            presp->resp_ptr->rclass = RC_TIMEOUT;
             debug("%s {"
                   "\n\ttgt=%s,"
                   "\n\tmod=%s,"
@@ -204,7 +233,14 @@ enum probe_action_t ProbeContext::pruning(const std::string &tgt, uint8_t mod_id
     }
 
     /* we have the response here */
-    if (presp->resp_ptr->type == ICMP6_TIME_EXCEEDED)
+    // Only ICMPv6 Time-Exceeded (TE) needs the low-pointer bump — that's
+    // the "we haven't reached the target yet, try further" signal.  All
+    // other rclass values mean "we're done with this hop": either the
+    // target answered (echo reply / SYN-ACK / RST-ACK / UDP reply), or a
+    // definitive middlebox verdict came back (admin-prohibited etc.), or
+    // we timed out.
+    if (presp->resp_ptr->rclass == RC_ICMP6_ERR &&
+        presp->resp_ptr->icmp_type == ICMP6_TIME_EXCEEDED)
     {
         /* move low pointer */
         debug("%s {"
@@ -380,20 +416,25 @@ void ProbeContext::erase_tgt(const std::string &tgt)
     Conf::outfile << tgt;
     for (auto &mod : Conf::mods)
     {
-        /* print hop,sender,type,code,rtt */
+        /* print hop,sender,class,icmp_type,icmp_code,rtt */
         struct probe_stat_t *probe_stat = &(stat->probe_stats.at(mod->id_));
         if (probe_stat->ret == 0)
         {
-            /* no trace */
+            /* no trace — never sent or never resolved */
             Conf::outfile << "," << -1 << ","
                           << "*"
-                          << "," << -1 << "," << -1 << "," << 0;
+                          << "," << resp_class_name(RC_TIMEOUT) << "," << -1 << "," << -1 << "," << 0;
         }
         else
         {
             struct resp_t *resp = probe_stat->hop_resps.at(probe_stat->ret).resp_ptr;
-            Conf::outfile << "," << (int)resp->hop << "," << resp->sender << "," << (int)resp->type << ","
-                          << (int)resp->code << "," << resp->rtt;
+            // icmp_type/icmp_code carry (uint8_t)-1 (== 255) as sentinel
+            // for non-error classes; render as signed -1 so post-processing
+            // can distinguish "no ICMPv6 fields" from real ICMPv6 codes.
+            int t = (resp->rclass == RC_ICMP6_ERR) ? (int)resp->icmp_type : -1;
+            int c = (resp->rclass == RC_ICMP6_ERR) ? (int)resp->icmp_code : -1;
+            Conf::outfile << "," << (int)resp->hop << "," << resp->sender << "," << resp_class_name(resp->rclass) << ","
+                          << t << "," << c << "," << resp->rtt;
         }
     }
 

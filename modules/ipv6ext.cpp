@@ -145,6 +145,8 @@ uint16_t ipv6esp_get_raw_mark(struct module_t *mod, const uint8_t *data, size_t 
     /**
         Skip ESP header (8 bytes)
     */
+    if (data_len < 8 || mod == nullptr || mod->fields == nullptr)
+        return 0;
     ipv6ext_fields_t *fields = (ipv6ext_fields_t *)mod->fields;
     return fields->mod.get_raw_mark(&fields->mod, data + 8, data_len - 8);
 }
@@ -359,6 +361,53 @@ DefIPv6ExtChainAll(
 )
 
 /**
+    Routing header type 3 (RPL Source Route Header, RFC 6554).
+    Byte layout: NH(1) HdrExtLen(1) Type=3(1) SegLeft=0(1)
+                 CmprI/CmprE(1) Pad/Reserved(3)
+    HdrExtLen=0 -> total 8 bytes with no addresses.  A well-behaved
+    router should treat this as a valid transit RH and forward.
+*/
+DefIPv6ExtChainAll(
+    ro3,
+    "Routing header type 3 (RPL SRH, segleft=0, no addresses)",
+    IPPROTO_ROUTING,
+    module,
+    "\x00\x00\x03\x00\x00\x00\x00\x00",
+    8,
+    0,
+    ipv6ext_init,
+    ipv6ext_clone,
+    ipv6ext_free,
+    ipv6ext_make,
+    module_get_raw_mark
+)
+
+/**
+    Routing header type 4 (Segment Routing Header, RFC 8754).
+    Byte layout: NH(1) HdrExtLen(1) Type=4(1) SegLeft=0(1)
+                 LastEntry=0(1) Flags(1) Tag(2)
+                 Segment[0] (16 bytes) — filled with ip6_dst at make time
+    HdrExtLen = 2 -> total (2+1)*8 = 24 bytes.  Following the RH2 pattern:
+    segleft=0 means no routing action; the SRH is inert transit metadata.
+*/
+DefIPv6ExtChainAll(
+    ro4,
+    "Routing header type 4 (SRH, segleft=0, 1 segment=dst)",
+    IPPROTO_ROUTING,
+    module,
+    "\x00\x02\x04\x00\x00\x00\x00\x00"
+    "\x00\x00\x00\x00\x00\x00\x00\x00"
+    "\x00\x00\x00\x00\x00\x00\x00\x00",
+    24,
+    0,
+    ipv6ext_init,
+    ipv6ext_clone,
+    ipv6ext_free,
+    ipv6ro_make,
+    module_get_raw_mark
+)
+
+/**
     Mobility header
 */
 DefIPv6ExtChainAll(
@@ -510,6 +559,26 @@ DefIPv6ExtChainAll(
 
 
 /* Size */
+// One Dst header of total size N.
+// Byte layout: NH(1) HdrExtLen(1) OptType=PadN(1) OptLen(1) OptData(N-4)
+// where (HdrExtLen+1)*8 == N.
+
+// 16 bytes total.
+DefIPv6ExtChainAll(
+    dst16s,
+    "Destination Options header (size 16)",
+    IPPROTO_DSTOPTS,
+    module,
+    "\x00\x01\x01\x0c\x00\x00\x00\x00\x00\x00\x00\x00\x00\x00\x00\x00",
+    16,
+    0,
+    ipv6ext_init,
+    ipv6ext_clone,
+    ipv6ext_free,
+    ipv6ext_make,
+    module_get_raw_mark
+)
+
 // 16 per row
 DefIPv6ExtChainAll(
     dst32s,
@@ -586,9 +655,47 @@ DefIPv6ExtChainAll(
     module_get_raw_mark
 )
 
+// 32 per row
+DefIPv6ExtChainAll(
+    dst256s,
+    "Destination Options header (size 256)",
+    IPPROTO_DSTOPTS,
+    module,
+    "\x00\x1f\x01\xfc\x00\x00\x00\x00\x00\x00\x00\x00\x00\x00\x00\x00\x00\x00\x00\x00\x00\x00\x00\x00\x00\x00\x00\x00\x00\x00\x00\x00"
+    "\x00\x00\x00\x00\x00\x00\x00\x00\x00\x00\x00\x00\x00\x00\x00\x00\x00\x00\x00\x00\x00\x00\x00\x00\x00\x00\x00\x00\x00\x00\x00\x00"
+    "\x00\x00\x00\x00\x00\x00\x00\x00\x00\x00\x00\x00\x00\x00\x00\x00\x00\x00\x00\x00\x00\x00\x00\x00\x00\x00\x00\x00\x00\x00\x00\x00"
+    "\x00\x00\x00\x00\x00\x00\x00\x00\x00\x00\x00\x00\x00\x00\x00\x00\x00\x00\x00\x00\x00\x00\x00\x00\x00\x00\x00\x00\x00\x00\x00\x00"
+    "\x00\x00\x00\x00\x00\x00\x00\x00\x00\x00\x00\x00\x00\x00\x00\x00\x00\x00\x00\x00\x00\x00\x00\x00\x00\x00\x00\x00\x00\x00\x00\x00"
+    "\x00\x00\x00\x00\x00\x00\x00\x00\x00\x00\x00\x00\x00\x00\x00\x00\x00\x00\x00\x00\x00\x00\x00\x00\x00\x00\x00\x00\x00\x00\x00\x00"
+    "\x00\x00\x00\x00\x00\x00\x00\x00\x00\x00\x00\x00\x00\x00\x00\x00\x00\x00\x00\x00\x00\x00\x00\x00\x00\x00\x00\x00\x00\x00\x00\x00"
+    "\x00\x00\x00\x00\x00\x00\x00\x00\x00\x00\x00\x00\x00\x00\x00\x00\x00\x00\x00\x00\x00\x00\x00\x00\x00\x00\x00\x00\x00\x00\x00\x00",
+    256,
+    0,
+    ipv6ext_init,
+    ipv6ext_clone,
+    ipv6ext_free,
+    ipv6ext_make,
+    module_get_raw_mark
+)
+
 
 
 /* Number */
+DefIPv6ExtChainAll(
+    dst2n,
+    "Destination Options header (x2)",
+    IPPROTO_DSTOPTS,
+    module,
+    "\x3c\x00\x01\x04\x00\x00\x00\x00\x3c\x00\x01\x04\x00\x00\x00\x00",
+    16,
+    8,
+    ipv6ext_init,
+    ipv6ext_clone,
+    ipv6ext_free,
+    ipv6ext_make,
+    module_get_raw_mark
+)
+
 DefIPv6ExtChainAll(
     dst4n,
     "Destination Options header (x4)",
@@ -661,6 +768,28 @@ DefIPv6ExtChainAll(
     module_get_raw_mark
 )
 
+DefIPv6ExtChainAll(
+    dst32n,
+    "Destination Options header (x32)",
+    IPPROTO_DSTOPTS,
+    module,
+    "\x3c\x00\x01\x04\x00\x00\x00\x00\x3c\x00\x01\x04\x00\x00\x00\x00\x3c\x00\x01\x04\x00\x00\x00\x00\x3c\x00\x01\x04\x00\x00\x00\x00"
+    "\x3c\x00\x01\x04\x00\x00\x00\x00\x3c\x00\x01\x04\x00\x00\x00\x00\x3c\x00\x01\x04\x00\x00\x00\x00\x3c\x00\x01\x04\x00\x00\x00\x00"
+    "\x3c\x00\x01\x04\x00\x00\x00\x00\x3c\x00\x01\x04\x00\x00\x00\x00\x3c\x00\x01\x04\x00\x00\x00\x00\x3c\x00\x01\x04\x00\x00\x00\x00"
+    "\x3c\x00\x01\x04\x00\x00\x00\x00\x3c\x00\x01\x04\x00\x00\x00\x00\x3c\x00\x01\x04\x00\x00\x00\x00\x3c\x00\x01\x04\x00\x00\x00\x00"
+    "\x3c\x00\x01\x04\x00\x00\x00\x00\x3c\x00\x01\x04\x00\x00\x00\x00\x3c\x00\x01\x04\x00\x00\x00\x00\x3c\x00\x01\x04\x00\x00\x00\x00"
+    "\x3c\x00\x01\x04\x00\x00\x00\x00\x3c\x00\x01\x04\x00\x00\x00\x00\x3c\x00\x01\x04\x00\x00\x00\x00\x3c\x00\x01\x04\x00\x00\x00\x00"
+    "\x3c\x00\x01\x04\x00\x00\x00\x00\x3c\x00\x01\x04\x00\x00\x00\x00\x3c\x00\x01\x04\x00\x00\x00\x00\x3c\x00\x01\x04\x00\x00\x00\x00"
+    "\x3c\x00\x01\x04\x00\x00\x00\x00\x3c\x00\x01\x04\x00\x00\x00\x00\x3c\x00\x01\x04\x00\x00\x00\x00\x3c\x00\x01\x04\x00\x00\x00\x00",
+    256,
+    248,
+    ipv6ext_init,
+    ipv6ext_clone,
+    ipv6ext_free,
+    ipv6ext_make,
+    module_get_raw_mark
+)
+
 
 #define List_of_eh\
     Use_eh(hop)\
@@ -669,20 +798,26 @@ DefIPv6ExtChainAll(
     Use_eh(frag)\
     Use_eh(ro0)\
     Use_eh(ro2)\
+    Use_eh(ro3)\
+    Use_eh(ro4)\
     Use_eh(ro127)\
     Use_eh(mh)\
     Use_eh(hip)\
     Use_eh(shim6)\
     Use_eh(ah)\
     Use_eh(esp)\
+    Use_eh(dst16s)\
     Use_eh(dst32s)\
     Use_eh(dst64s)\
     Use_eh(dst96s)\
     Use_eh(dst128s)\
+    Use_eh(dst256s)\
+    Use_eh(dst2n)\
     Use_eh(dst4n)\
     Use_eh(dst8n)\
     Use_eh(dst12n)\
-    Use_eh(dst16n)
+    Use_eh(dst16n)\
+    Use_eh(dst32n)
 
 extern "C" void load_ipv6ext_module()
 {

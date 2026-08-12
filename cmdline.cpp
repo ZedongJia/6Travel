@@ -294,14 +294,15 @@ int CommandLineParser::parse(int argc, char *argv[])
         info("Loaded module: <%u, %s>", mod->id_, mod->name);
     }
 
-    /* print hop,mod_sender,mod_type,mod_code,mod_rtt */
+    /* print hop, sender, class, icmp_type, icmp_code, rtt per module */
     Conf::outfile << "tgt";
     for (auto &mod : Conf::mods)
     {
         Conf::outfile << "," << mod->name << "_hop"
                       << "," << mod->name << "_sender"
-                      << "," << mod->name << "_type"
-                      << "," << mod->name << "_code"
+                      << "," << mod->name << "_class"
+                      << "," << mod->name << "_icmp_type"
+                      << "," << mod->name << "_icmp_code"
                       << "," << mod->name << "_rtt";
     }
     Conf::outfile << std::endl;

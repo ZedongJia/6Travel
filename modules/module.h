@@ -23,6 +23,17 @@ typedef struct module_t
     struct module_t *(*clone)(struct module_t *mod);
     void (*free)(struct module_t *mod);
     void (*make)(struct module_t *mod, struct ip6_hdr *ip6, uint8_t *data, uint8_t hop, uint8_t time);
+    /*
+     * Recover the two-byte mark embedded by make() from a packet that is
+     * either a direct reply or the quoted invoking packet in an ICMPv6
+     * error.  Return 0 when the frame cannot be associated with 6travel.
+     *
+     * This is a decoder, not a sender-state callback: it must work when
+     * ``mod`` is a registry template or an inner module owned by an ESP
+     * decoder, both of which may not have run init().  Derive offsets only
+     * from wire-format fields / protocol constants (and Conf's fixed probe
+     * configuration), never from mutable module length or dport state.
+     */
     uint16_t (*get_raw_mark)(struct module_t *mod, const uint8_t *data, size_t data_len);
     void *fields;
 } module_t;

@@ -19,6 +19,10 @@
 
 pcap_t *AsyncSniffer::handle = nullptr;
 pthread_t AsyncSniffer::sniffer;
+bool AsyncSniffer::capture_started = false;
+bool AsyncSniffer::capture_ready = false;
+std::mutex AsyncSniffer::capture_mutex;
+std::condition_variable AsyncSniffer::capture_ready_cv;
 
 struct module_t *AsyncSniffer::ul_mod;
 struct module_t *AsyncSniffer::esp_mod;
@@ -27,10 +31,32 @@ void AsyncSniffer::start_capture()
 {
     char errbuf[PCAP_ERRBUF_SIZE];
 
-    handle = pcap_open_live(Conf::if_name.c_str(), BUFSIZ, 1, 1000, errbuf);
+    // pcap_open_live(..., timeout=1000) buffers a local reply for up to one
+    // second.  That races exactly with Conf::waiting_time=1 s and turns a
+    // received local RST/Echo into a false timeout.  Immediate mode is part
+    // of measurement correctness here, not merely a latency optimization.
+    handle = pcap_create(Conf::if_name.c_str(), errbuf);
     if (handle == nullptr)
     {
         fatal("Failed to open pcap device: %s", errbuf);
+    }
+    if (pcap_set_snaplen(handle, BUFSIZ) != 0 ||
+        pcap_set_promisc(handle, 1) != 0 ||
+        pcap_set_timeout(handle, 100) != 0 ||
+        pcap_set_immediate_mode(handle, 1) != 0)
+    {
+        std::string error = pcap_geterr(handle);
+        pcap_close(handle);
+        handle = nullptr;
+        fatal("Failed to configure pcap device: %s", error.c_str());
+    }
+    int activate_rc = pcap_activate(handle);
+    if (activate_rc < 0)
+    {
+        std::string error = pcap_geterr(handle);
+        pcap_close(handle);
+        handle = nullptr;
+        fatal("Failed to activate pcap device: %s", error.c_str());
     }
 
     struct bpf_program fp;
@@ -49,25 +75,51 @@ void AsyncSniffer::start_capture()
         pcap_close(handle);
         fatal("Failed to set filter: %s", pcap_geterr(handle));
     }
+    // Bind decoders before the capture thread can receive its first packet.
+    ul_mod = module_ul_mod();
+    esp_mod = module_esp_mod();
+
+    {
+        std::lock_guard<std::mutex> lock(capture_mutex);
+        capture_ready = false;
+    }
     int rc = pthread_create(&sniffer, NULL, AsyncSniffer::capturing, NULL);
     if (rc)
     {
         fatal("Failed to create thread: %s", strerror(rc));
     }
 
-    ul_mod = module_ul_mod();
-    esp_mod = module_esp_mod();
+    capture_started = true;
+    // A fast local RST/Echo reply can otherwise arrive before the first pcap
+    // dispatch and be recorded as a false timeout.
+    std::unique_lock<std::mutex> lock(capture_mutex);
+    capture_ready_cv.wait(lock, [] { return capture_ready; });
 }
 
 void AsyncSniffer::stop_capture()
 {
-    pthread_kill(sniffer, SIGINT);
+    if (handle == nullptr)
+        return;
+    // SIGINT is process-directed and made successful probes exit with 130.
+    // Ask libpcap to leave pcap_loop(), wait for the thread, then free handle.
+    pcap_breakloop(handle);
+    if (capture_started)
+    {
+        pthread_join(sniffer, nullptr);
+        capture_started = false;
+    }
     pcap_close(handle);
+    handle = nullptr;
 }
 
 void *AsyncSniffer::capturing(void *data)
 {
     (void)data;
+    {
+        std::lock_guard<std::mutex> lock(capture_mutex);
+        capture_ready = true;
+    }
+    capture_ready_cv.notify_one();
     pcap_loop(handle, -1, packet_handler, NULL);
     return nullptr;
 }
@@ -108,7 +160,10 @@ void AsyncSniffer::packet_handler(u_char *user_data, const struct pcap_pkthdr *p
         case ICMP6_ECHO_REPLY: {
             if (ul_mod->protocol != IPPROTO_ICMPV6)
                 return;
-            process_reply(ip6, ul_mod->get_raw_mark(ul_mod, data, data_len), pkthdr->ts);
+            // A matching echo reply — class is fully described by the
+            // class tag alone; icmp_type/code are noise (would always be
+            // 129/0), so we store them as sentinels.
+            process_reply(ip6, ul_mod->get_raw_mark(ul_mod, data, data_len), RC_ICMP6_REPLY, pkthdr->ts);
             break;
         }
         case ICMP6_DST_UNREACH:
@@ -129,8 +184,41 @@ void AsyncSniffer::packet_handler(u_char *user_data, const struct pcap_pkthdr *p
     }
     else if (ip6->ip6_nxt == ul_mod->protocol)
     {
-        // specific reply
-        process_reply(ip6, ul_mod->get_raw_mark(ul_mod, data, data_len), pkthdr->ts);
+        // Upper-layer reply matching our probe.  Discriminate by
+        // protocol so the CSV records what actually happened rather than
+        // a generic REPLY_TYPE.
+        uint8_t rclass = RC_UNSET;
+        switch (ul_mod->protocol)
+        {
+        case IPPROTO_TCP: {
+            if (data_len < sizeof(struct tcphdr))
+                return;
+            struct tcphdr *tcp = (struct tcphdr *)data;
+            // Classify by flag combination.  mark recovery happens inside
+            // tcp6_get_raw_mark, which knows how to pull the mark out of
+            // seq (for SYN+ACK: seq is server's ISN, ack_seq = client_seq+1)
+            // vs ack_seq (for RST+ACK: server does not send an ISN).
+            if (tcp->syn && tcp->ack)
+                rclass = RC_TCP_SYNACK;
+            else if (tcp->rst && tcp->ack)
+                rclass = RC_TCP_RSTACK;
+            else if (tcp->rst)
+                rclass = RC_TCP_RSTACK; // treat bare RST like RST-ACK
+            else
+                rclass = RC_TCP_OTHER;
+            break;
+        }
+        case IPPROTO_UDP: {
+            // Any UDP frame back to our source port means the target's
+            // application answered (SNMP reply, DNS answer, etc.).
+            rclass = RC_UDP_REPLY;
+            break;
+        }
+        default:
+            rclass = RC_UNSET;
+            break;
+        }
+        process_reply(ip6, ul_mod->get_raw_mark(ul_mod, data, data_len), rclass, pkthdr->ts);
     }
 }
 
@@ -161,8 +249,12 @@ const uint8_t *skip_eh(const uint8_t *data, size_t *data_len, uint8_t *nh)
         {
             break;
         }
+        if (*data_len < sizeof(struct ip6_ext))
+            return nullptr;
         ext = (struct ip6_ext *)data;
         len = skip_len(ext, *nh);
+        if (len > *data_len)
+            return nullptr;
         data += len;
         *data_len -= len;
 
@@ -216,6 +308,8 @@ void AsyncSniffer::process_icmp6_error_message(struct ip6_hdr *ip6, const uint8_
 
     nh = iperr6->ip6_nxt;
     data = skip_eh(data, &data_len, &nh);
+    if (data == nullptr)
+        return;
     if (nh == ul_mod->protocol)
     {
         raw_mark = ul_mod->get_raw_mark(ul_mod, data, data_len);
@@ -242,11 +336,12 @@ void AsyncSniffer::process_icmp6_error_message(struct ip6_hdr *ip6, const uint8_
     inet_ntop(AF_INET6, &ip6->ip6_src, src_ip6, INET6_ADDRSTRLEN);
     inet_ntop(AF_INET6, &iperr6->ip6_dst, dst_ip6, INET6_ADDRSTRLEN);
 
-    // Modify: remove real hop calculation
-    ProbeContext::update_resp(dst_ip6, mark, src_ip6, icmp6->icmp6_type, icmp6->icmp6_code, recv_time);
+    // ICMPv6 error: rclass is RC_ICMP6_ERR, and (icmp_type, icmp_code) carry
+    // the discriminating values (e.g. 1/1 admin-prohibited, 3/0 TE-transit).
+    ProbeContext::update_resp(dst_ip6, mark, src_ip6, RC_ICMP6_ERR, icmp6->icmp6_type, icmp6->icmp6_code, recv_time);
 }
 
-void AsyncSniffer::process_reply(struct ip6_hdr *ip6, uint16_t raw_mark, struct timeval recv_time)
+void AsyncSniffer::process_reply(struct ip6_hdr *ip6, uint16_t raw_mark, uint8_t rclass, struct timeval recv_time)
 {
     static char src_ip6[INET6_ADDRSTRLEN];
     static struct mark_t *mark;
@@ -263,5 +358,8 @@ void AsyncSniffer::process_reply(struct ip6_hdr *ip6, uint16_t raw_mark, struct 
     // source ip
     inet_ntop(AF_INET6, &ip6->ip6_src, src_ip6, INET6_ADDRSTRLEN);
 
-    ProbeContext::update_resp(src_ip6, mark, src_ip6, REPLY_TYPE, 0, recv_time);
+    // Non-error replies: rclass is fully descriptive on its own, so
+    // icmp_type/icmp_code are stored as sentinel 0xff.  The CSV writer
+    // renders (uint8_t)-1 as "-1".
+    ProbeContext::update_resp(src_ip6, mark, src_ip6, rclass, (uint8_t)-1, (uint8_t)-1, recv_time);
 }

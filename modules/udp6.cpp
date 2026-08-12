@@ -23,29 +23,35 @@ unsigned char *udp_payload;
 size_t udp_payload_len = 0;
 size_t udp_label_off = 0;
 
+struct udp_probe_layout_t
+{
+    unsigned char *payload;
+    size_t payload_len;
+    size_t mark_offset;
+};
+
+// The encoder and decoder must use the same layout.  Keep the service-port
+// mapping here so adding a new UDP probe cannot silently move its mark in
+// only one direction.
+static udp_probe_layout_t udp_probe_layout(uint16_t service_port)
+{
+    switch (service_port)
+    {
+    case 161:
+        return {snmpv3_payload, snmpv3_payload_len, 9};
+    case 53:
+    default:
+        return {dns_payload, dns_payload_len, 0};
+    }
+}
+
 void udp6_init(module_t *mod, int dport)
 {
     mod->dport = dport;
-    switch (dport)
-    {
-    case 53: {
-        udp_payload = dns_payload;
-        udp_payload_len = dns_payload_len;
-        udp_label_off = 0;
-        // 2 bytes
-        break;
-    }
-    case 161: {
-        udp_payload = snmpv3_payload;
-        udp_payload_len = snmpv3_payload_len;
-        udp_label_off = 9;
-        // 2 bytes
-        break;
-    }
-    default:
-        udp_payload = dns_payload;
-        udp_payload_len = dns_payload_len;
-    }
+    udp_probe_layout_t layout = udp_probe_layout(dport);
+    udp_payload = layout.payload;
+    udp_payload_len = layout.payload_len;
+    udp_label_off = layout.mark_offset;
     mod->length = sizeof(struct udphdr) + udp_payload_len + ANNOTATION_LEN;
 }
 
@@ -88,7 +94,7 @@ void udp6_make(module_t *mod, struct ip6_hdr *ip6, uint8_t *data, uint8_t hop, u
 uint16_t udp6_get_raw_mark(module_t *mod, const uint8_t *data, size_t data_len)
 {
     (void)mod;
-    if (data_len < sizeof(struct udphdr) + udp_payload_len)
+    if (data_len < sizeof(struct udphdr))
         return 0;
     struct udphdr *udp6 = (struct udphdr *)data;
 
@@ -96,7 +102,18 @@ uint16_t udp6_get_raw_mark(module_t *mod, const uint8_t *data, size_t data_len)
     if (ntohs(udp6->uh_sport) != Conf::sport && ntohs(udp6->uh_dport) != Conf::sport)
         return 0;
 
-    uint16_t *raw_mark = (uint16_t *)(data + sizeof(struct udphdr) + udp_label_off);
+    // Decode from the wire service port instead of udp6_init()'s mutable
+    // globals.  ICMPv6 errors quote the request (dport is the service),
+    // whereas direct replies have that service as sport.
+    uint16_t service_port = ntohs(udp6->uh_dport) == Conf::sport
+                                ? ntohs(udp6->uh_sport)
+                                : ntohs(udp6->uh_dport);
+    udp_probe_layout_t layout = udp_probe_layout(service_port);
+    if (data_len < sizeof(struct udphdr) + layout.payload_len ||
+        layout.mark_offset + sizeof(uint16_t) > layout.payload_len)
+        return 0;
+
+    uint16_t *raw_mark = (uint16_t *)(data + sizeof(struct udphdr) + layout.mark_offset);
     return ntohs(*raw_mark);
 }
 

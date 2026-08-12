@@ -53,6 +53,7 @@ void tcp6_make(module_t *mod, struct ip6_hdr *ip6, uint8_t *data, uint8_t hop, u
 
 uint16_t tcp6_get_raw_mark(module_t *mod, const uint8_t *data, size_t data_len)
 {
+    (void)mod;
     if (data_len < sizeof(struct tcphdr))
         return 0;
     struct tcphdr *tcp6 = (struct tcphdr *)data;
@@ -65,7 +66,11 @@ uint16_t tcp6_get_raw_mark(module_t *mod, const uint8_t *data, size_t data_len)
             return 0;
 
         if (tcp6->rst)
-            return ntohl(tcp6->ack_seq) - 1 - (mod->length - sizeof(struct tcphdr) - option_len);
+            // A RST in response to our SYN acknowledges SYN's one sequence
+            // number plus the two annotation bytes.  TCP options do not
+            // consume sequence space.  Do not use mod->length here: ICMP
+            // errors and ESP decoding legitimately call this on templates.
+            return ntohl(tcp6->ack_seq) - 1 - ANNOTATION_LEN;
 
         if (tcp6->syn)
             return ntohl(tcp6->ack_seq) - 1;

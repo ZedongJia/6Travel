@@ -19,17 +19,33 @@ enum probe_action_t
     PA_WRITE, // write current target
 };
 
-enum resp_type_t
+// Protocol-neutral response classification.  What the probe actually
+// observed at the wire — one of:
+//   - no answer                                    (RC_TIMEOUT)
+//   - ICMPv6 echo reply matched our probe          (RC_ICMP6_REPLY)
+//   - ICMPv6 error message (DU/PTB/PP/TE)          (RC_ICMP6_ERR)
+//   - TCP SYN+ACK from target (port open)          (RC_TCP_SYNACK)
+//   - TCP RST(+ACK) from anywhere on path          (RC_TCP_RSTACK)
+//   - TCP with other flag combinations             (RC_TCP_OTHER)
+//   - UDP application reply from target            (RC_UDP_REPLY)
+//
+// icmp_type / icmp_code carry the ICMPv6 (type, code) tuple ONLY when
+// rclass == RC_ICMP6_ERR — the only class where they discriminate.  For
+// every other class both fields are stored as (uint8_t)-1 so the CSV
+// column reads "-1" unambiguously.
+enum resp_class_t
 {
-    UNSET = 0,
-
-    // ICMPv6 error message types (1~4)
-
-    // Time out
-    TIMEOUT_TYPE = 5,
-    // ICMPv6, TCP, and UDP reply
-    REPLY_TYPE = 6
+    RC_UNSET       = 0,
+    RC_TIMEOUT     = 1,
+    RC_ICMP6_REPLY = 2,
+    RC_ICMP6_ERR   = 3,
+    RC_TCP_SYNACK  = 4,
+    RC_TCP_RSTACK  = 5,
+    RC_TCP_OTHER   = 6,
+    RC_UDP_REPLY   = 7,
 };
+
+const char *resp_class_name(uint8_t rc);
 
 struct resp_t
 {
@@ -37,8 +53,9 @@ struct resp_t
     struct timeval ts;  // sent timestamp
     double rtt;         // round trip time
     uint8_t hop;        // hop of sender
-    uint8_t type;       // Type
-    uint8_t code;       // Code
+    uint8_t rclass;     // resp_class_t — protocol-neutral classification
+    uint8_t icmp_type;  // ICMPv6 type; valid only when rclass == RC_ICMP6_ERR
+    uint8_t icmp_code;  // ICMPv6 code; valid only when rclass == RC_ICMP6_ERR
 };
 
 struct resp_stat_t
@@ -72,8 +89,12 @@ class ProbeContext
 
   public:
     static void add_blank_resp(const std::string &tgt, struct mark_t *mark, struct timeval send_ts);
-    static void update_resp(const std::string &tgt, struct mark_t *mark, const std::string sender, uint8_t resp_type,
-                            uint8_t resp_code, struct timeval recv_ts);
+    // The rclass alone tells us whether the probe should stop (any class
+    // except ICMPv6 Time-Exceeded is terminal for that hop).  icmp_type
+    // and icmp_code are only meaningful when rclass == RC_ICMP6_ERR and
+    // are stored as (uint8_t)-1 otherwise.
+    static void update_resp(const std::string &tgt, struct mark_t *mark, const std::string sender,
+                            uint8_t rclass, uint8_t icmp_type, uint8_t icmp_code, struct timeval recv_ts);
     static enum probe_action_t pruning(const std::string &tgt, uint8_t mod_id);
     static uint8_t searching(const std::string &tgt, uint8_t mod_id);
     static void add_tgt(const std::string &tgt);
