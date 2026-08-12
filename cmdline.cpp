@@ -20,12 +20,12 @@ void CommandLineParser::showHelp(const char *programName, int code)
     std::cout << "  -g, --gateway-mac <name>       Gateway MAC address" << std::endl;
     std::cout << "  -m, --min-hop <num>            Set minimum hop count (default: 1)" << std::endl;
     std::cout << "  -M, --max-hop <num>            Set maximum hop count (default: 15)" << std::endl;
-    std::cout << "  -u, --upper-layer <name>       Upper layer protocol (icmpv6,tcp6,udp6;default icmpv6)" << std::endl;
+    std::cout << "  -u, --upper-layer <name>       Upper layer protocol (icmpv6,tcp6,udp6; default: icmpv6)" << std::endl;
     std::cout << "  -w, --waiting-time <sec>       Set waiting time in seconds (default: 5)" << std::endl;
     std::cout << "  -n, --num-probes <num>         Number of probes (default: 1)" << std::endl;
     std::cout << "  -p, --packets-per-sec <n>      Set packets per second (default: 10)" << std::endl;
-    std::cout << "  -x, --modules <std,mod1,...>   Set probe module (std is the baseline module)" << std::endl;
-    std::cout << "  -l, --list-probe-modules       List probe modules" << std::endl;
+    std::cout << "  -x, --modules <std,mod1,...>   Short probe variants; default: std (the -u baseline)" << std::endl;
+    std::cout << "  -l, --list-probe-modules       List short variants accepted by -x for -u" << std::endl;
     std::cout << "  -d, --dest-port <num>          Set destination port (default: 80 for tcp6, 53 for udp6)"
               << std::endl;
     std::cout << "  -o, --output-file <file>       Output file for results (default: result.txt)" << std::endl;
@@ -68,6 +68,7 @@ int CommandLineParser::parse(int argc, char *argv[])
     int dstport = -1, input_hop;
     char *modlist = nullptr;
     char *ifname = nullptr;
+    bool list_modules = false;
     // 解析选项
     while ((opt = getopt_long(argc, argv, "i:s:S:g:m:M:u:w:n:p:x:d:o:lhD", long_options, &option_index)) != -1)
     {
@@ -131,22 +132,11 @@ int CommandLineParser::parse(int argc, char *argv[])
             break;
         }
         case 'u': {
-            if (strcmp(optarg, "icmpv6") == 0)
-            {
-                Conf::ul_protocol = optarg;
-            }
-            else if (strcmp(optarg, "tcp6") == 0)
-            {
-                Conf::ul_protocol = optarg;
-            }
-            else if (strcmp(optarg, "udp6") == 0)
-            {
-                Conf::ul_protocol = optarg;
-            }
-            else
+            if (strcmp(optarg, "icmpv6") != 0 && strcmp(optarg, "tcp6") != 0 && strcmp(optarg, "udp6") != 0)
             {
                 fatal("Invalid upper layer protocol: %s", optarg);
             }
+            Conf::ul_protocol = optarg;
             break;
         }
         case 'w': {
@@ -189,15 +179,7 @@ int CommandLineParser::parse(int argc, char *argv[])
             break;
         }
         case 'l': {
-            std::cout << "Available probe modules:" << std::endl;
-            for (auto &mod_info : Reg_mods)
-            {
-                std::cout << "\033[32;1m";
-                std::cout << "  Mod (name: " << mod_info.first << ")" << std::endl;
-                std::cout << "\033[0m";
-                std::cout << "    @desc: " << mod_info.second->get_desc(mod_info.second) << std::endl;
-            }
-            exit(-1);
+            list_modules = true;
             break;
         }
         case 'h': {
@@ -213,6 +195,27 @@ int CommandLineParser::parse(int argc, char *argv[])
             break;
         }
         }
+    }
+
+    // -u owns the protocol context.  It also selects which short variants
+    // -l presents, so defer listing until every option has been parsed.
+    if (Conf::ul_protocol.empty())
+        Conf::ul_protocol = "icmpv6";
+    if (list_modules)
+    {
+        const std::string suffix = "_" + Conf::ul_protocol;
+        std::cout << "Variants for -u " << Conf::ul_protocol << ":" << std::endl;
+        std::cout << "  std\t" << Reg_mods.at(Conf::ul_protocol)->get_desc(Reg_mods.at(Conf::ul_protocol)) << std::endl;
+        for (const auto &mod_info : Reg_mods)
+        {
+            const std::string &full_name = mod_info.first;
+            if (full_name.size() <= suffix.size() ||
+                full_name.compare(full_name.size() - suffix.size(), suffix.size(), suffix) != 0)
+                continue;
+            const std::string short_name = full_name.substr(0, full_name.size() - suffix.size());
+            std::cout << "  " << short_name << "\t" << mod_info.second->get_desc(mod_info.second) << std::endl;
+        }
+        exit(0);
     }
 
     if (optind >= argc)
@@ -258,25 +261,25 @@ int CommandLineParser::parse(int argc, char *argv[])
         fatal("Max hop cannot be zero when min hop is not zero");
     }
 
-    if (Conf::ul_protocol.empty())
-    {
-        fatal("UL protocol is not specified");
-    }
-
+    // -x selects variants within the -u protocol context; an omitted -x is
+    // the ordinary baseline measurement.
+    char default_modlist[] = "std";
     if (modlist == nullptr)
-    {
-        fatal("Require probe module");
-    }
+        modlist = default_modlist;
 
     char *mod_name = strtok(modlist, ",");
     std::string full_mod_name;
     while (mod_name != NULL)
     {
-        full_mod_name = mod_name;
-        if (full_mod_name.rfind(Conf::ul_protocol) == std::string::npos)
+        std::string requested = mod_name;
+        if (requested.find('_') != std::string::npos)
         {
-            full_mod_name = full_mod_name + "_" + Conf::ul_protocol;
+            fatal("Module '%s' must be a short variant name; select its protocol with -u", mod_name);
         }
+        if (requested == "std")
+            full_mod_name = Conf::ul_protocol;
+        else
+            full_mod_name = requested + "_" + Conf::ul_protocol;
         if (Reg_mods.find(full_mod_name) == Reg_mods.end())
         {
             fatal("Unsupported module: %s", mod_name);

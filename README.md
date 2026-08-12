@@ -29,12 +29,12 @@ Options:
   -g, --gateway-mac <name>       Gateway MAC address
   -m, --min-hop <num>            Set minimum hop count (default: 1)
   -M, --max-hop <num>            Set maximum hop count (default: 15)
-  -u, --upper-layer <name>       Upper layer protocol (icmpv6,tcp6,udp6;default icmpv6)
+  -u, --upper-layer <name>       Upper layer protocol (icmpv6,tcp6,udp6; default: icmpv6)
   -w, --waiting-time <sec>       Set waiting time in seconds (default: 5)
   -n, --num-probes <num>         Number of probes (default: 1)
   -p, --packets-per-sec <n>      Set packets per second (default: 10)
-  -x, --modules <std,mod1,...>   Set probe module (std is the baseline module)
-  -l, --list-probe-modules       List probe modules
+  -x, --modules <std,mod1,...>   Set short probe variants (default: std, the -u baseline)
+  -l, --list-probe-modules       List short variants accepted by -x for -u
   -d, --dest-port <num>          Set destination port (default: 80 for tcp6, 53 for udp6)
   -o, --output-file <file>       Output file for results (default: result.txt)
   -h, --help                     Show this help message
@@ -44,7 +44,7 @@ Example: ./build/6travel -i eth0 targets.txt
 
 Comparable measurements (compare ICMPv6 packets carrying `Destination Options header` with standard ICMPv6 packets)
 ```
-./build/6travel -i eth0 -x icmpv6,dst targets.txt
+./build/6travel -i eth0 -u icmpv6 -x std,dst targets.txt
 ```
 
 ## Address Datasets and Measurement Results of this Paper
