@@ -8,10 +8,9 @@
 
 bool check_root()
 {
-    if ((getuid() != 0) && (geteuid() != 0))
-    {
-        fatal("Require root privilege");
-    }
+    // Do not require an euid of 0: the raw AF_PACKET / ICMPv6 sockets work
+    // with cap_net_raw on the binary (setcap cap_net_raw+eip).  Socket
+    // creation in prober/capture still fails loudly if the cap is missing.
     return true;
 }
 

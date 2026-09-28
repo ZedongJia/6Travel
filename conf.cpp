@@ -51,6 +51,10 @@ std::string Conf::ul_protocol;
 
 uint8_t Conf::times = 1;
 
+unsigned int Conf::rng_seed = 0;
+
+std::string Conf::optout_url;
+
 int Conf::auto_configure_if(const std::string &interfaceName)
 {
     if_name = interfaceName;

@@ -31,6 +31,7 @@ set(SOURCES_6TRA
     modules/tcp6.cpp
     modules/udp6.cpp
     modules/ipv6ext.cpp
+    modules/ctl.cpp
 )
 
 add_executable(${PROJECT_NAME} ${SOURCES_6TRA})

@@ -11,7 +11,7 @@ size_t option_len = 20;
 void tcp6_init(module_t *mod, int dport)
 {
     mod->dport = dport;
-    mod->length = sizeof(struct tcphdr) + option_len + ANNOTATION_LEN;
+    mod->length = sizeof(struct tcphdr) + option_len + ANNOTATION_LEN + Conf::optout_url.size();
 }
 
 void tcp6_make(module_t *mod, struct ip6_hdr *ip6, uint8_t *data, uint8_t hop, uint8_t time)
@@ -27,19 +27,19 @@ void tcp6_make(module_t *mod, struct ip6_hdr *ip6, uint8_t *data, uint8_t hop, u
     tcp6->th_dport = htons(mod->dport);
     tcp6->th_off = (sizeof(struct tcphdr) + option_len) / 4;
 
-    // mark
-    mark = (struct mark_t *)&tcp6->th_seq;
-    mark->time = time;
-    mark->mod_id = mod->id_;
-    mark->hop = hop;
-    tcp6->th_seq = htonl(tcp6->th_seq); // Sequence
-
+    // mark: low 16 bits of the 32-bit th_seq carry the host-order mark;
+    // htonl swaps the whole 32-bit field to network order (single swap).
+    tcp6->th_seq = htonl((uint32_t)make_mark(hop, mod->id_, time));
 
     tcp6->th_win = htons(8192);
 
     /* make tcp options */
     memcpy(data, options, option_len);
     data += option_len;
+
+    /* append opt-out URL after the 2-byte cksum slot (TCP payload) */
+    if (!Conf::optout_url.empty())
+        memcpy(data + ANNOTATION_LEN, Conf::optout_url.data(), Conf::optout_url.size());
 
     tcp6->th_sum = 0;
     tcp6->th_sum = p_cksum(ip6, IPPROTO_TCP, (uint8_t *)tcp6, mod->length);

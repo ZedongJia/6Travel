@@ -232,8 +232,15 @@ int skip_len(struct ip6_ext *ext, uint8_t nh)
 {
     if (nh == IPPROTO_AH)
     {
+        // AH: PayloadLen field counts 4-byte units minus 2 (RFC4302)
         return ext->ip6e_len * 4 + 8;
     }
+    if (nh == IPPROTO_FRAGMENT)
+    {
+        // Fragment header is always 8 bytes.
+        return 8;
+    }
+    // HBH / DstOpts / Routing / MH: HdrExtLen in 8-byte units, plus 8.
     return ext->ip6e_len * 8 + 8;
 }
 

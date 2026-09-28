@@ -6,6 +6,7 @@
 #include <cstdio>
 #include <cstdlib>
 #include <cstring>
+#include <ctime>
 #include <fstream>
 #include <getopt.h>
 #include <iostream>
@@ -29,6 +30,8 @@ void CommandLineParser::showHelp(const char *programName, int code)
     std::cout << "  -d, --dest-port <num>          Set destination port (default: 80 for tcp6, 53 for udp6)"
               << std::endl;
     std::cout << "  -o, --output-file <file>       Output file for results (default: result.txt)" << std::endl;
+    std::cout << "  -U, --optout-url <url>         Opt-out webpage URL appended to each probe payload" << std::endl;
+    std::cout << "  -z, --seed <n>                 RNG seed for bisection order" << std::endl;
     std::cout << "  -h, --help                     Show this help message" << std::endl;
     std::cout << "  -D, --debug                    DEBUG (default: false)" << std::endl;
     std::cout << "Example: " << programName << " -i eth0 targets.txt" << std::endl;
@@ -52,6 +55,8 @@ static struct option long_options[] = {
     {"list-probe-modules",  no_argument,       0, 'l'},
     {"dest-port",           required_argument, 0, 'd'},
     {"output-file",         required_argument, 0, 'o'},
+    {"optout-url",          required_argument, 0, 'U'},
+    {"seed",                required_argument, 0, 'z'},
     {"help",                no_argument,       0, 'h'},
     {"debug",               no_argument,       0, 'D'},
     {0, 0, 0, 0}
@@ -70,7 +75,8 @@ int CommandLineParser::parse(int argc, char *argv[])
     char *ifname = nullptr;
     bool list_modules = false;
     // 解析选项
-    while ((opt = getopt_long(argc, argv, "i:s:S:g:m:M:u:w:n:p:x:d:o:lhD", long_options, &option_index)) != -1)
+    while ((opt = getopt_long(argc, argv, "i:s:S:g:m:M:u:w:n:p:x:d:o:U:z:lhD", long_options,
+                              &option_index)) != -1)
     {
         switch (opt)
         {
@@ -176,6 +182,14 @@ int CommandLineParser::parse(int argc, char *argv[])
             {
                 fatal("Cannot open output file: %s", optarg);
             }
+            break;
+        }
+        case 'U': {
+            Conf::optout_url = optarg;
+            break;
+        }
+        case 'z': {
+            Conf::rng_seed = (unsigned int)strtoul(optarg, nullptr, 10);
             break;
         }
         case 'l': {
@@ -309,6 +323,10 @@ int CommandLineParser::parse(int argc, char *argv[])
                       << "," << mod->name << "_rtt";
     }
     Conf::outfile << std::endl;
+
+    if (Conf::rng_seed == 0)
+        Conf::rng_seed = (unsigned int)time(nullptr);
+    srand(Conf::rng_seed);
 
     return 0;
 }

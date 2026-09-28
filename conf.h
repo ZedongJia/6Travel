@@ -73,6 +73,13 @@ class Conf
 
     /* number of probes */
     static uint8_t times;
+
+    /* bisection RNG seed; the three repeat measurements use distinct seeds */
+    static unsigned int rng_seed;
+
+    /* opt-out webpage URL, appended (as ASCII) to each probe's upper-layer
+     * payload so quoted ICMP errors / replies surface an opt-out pointer */
+    static std::string optout_url;
 };
 
 #endif // IFCONF_H

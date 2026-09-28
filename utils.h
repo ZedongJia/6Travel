@@ -2,6 +2,8 @@
 #define UTILS_H
 #include <cstdint>
 #include <cstdlib>
+#include <cstring>
+#include <arpa/inet.h>
 #include <stdio.h>
 #include <string>
 #include <vector>
@@ -58,4 +60,24 @@ struct mark_t
     uint8_t mod_id : 6;
     uint8_t hop;
 };
+
+/*
+ * Build the mark as a plain host-order 16-bit integer (bit layout per mark_t:
+ * low 2 bits=time, bits 2..7=mod_id, high 8 bits=hop).  Bitfield semantics
+ * live only here; NO byte-order conversion.  Each protocol places this value
+ * in its own field with the appropriate single swap: icmp htons(seq),
+ * udp htons + memcpy into the (already network-order) payload, tcp htonl(seq).
+ * memcpy avoids casting a mark_t* onto an unrelated protocol field
+ * (strict-aliasing UB that -O1/2 miscompiles, dropping the mod_id byte).
+ */
+static inline uint16_t make_mark(uint8_t hop, uint8_t mod_id, uint8_t time)
+{
+    mark_t m;
+    m.time = time & 0x3;
+    m.mod_id = mod_id & 0x3f;
+    m.hop = hop;
+    uint16_t host = 0;
+    memcpy(&host, &m, sizeof(uint16_t));
+    return host;
+}
 #endif

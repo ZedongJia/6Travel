@@ -52,7 +52,7 @@ void udp6_init(module_t *mod, int dport)
     udp_payload = layout.payload;
     udp_payload_len = layout.payload_len;
     udp_label_off = layout.mark_offset;
-    mod->length = sizeof(struct udphdr) + udp_payload_len + ANNOTATION_LEN;
+    mod->length = sizeof(struct udphdr) + udp_payload_len + ANNOTATION_LEN + Conf::optout_url.size();
 }
 
 void udp6_make(module_t *mod, struct ip6_hdr *ip6, uint8_t *data, uint8_t hop, uint8_t time)
@@ -71,14 +71,17 @@ void udp6_make(module_t *mod, struct ip6_hdr *ip6, uint8_t *data, uint8_t hop, u
     /* make udp payload */
     memcpy(data, udp_payload, udp_payload_len);
 
-    // mark
-    mark_raw = (uint16_t *)(data + udp_label_off);
-    mark = (struct mark_t *)mark_raw;
-    mark->time = time;
-    mark->mod_id = mod->id_;
-    mark->hop = hop;
-    *mark_raw = htons(*mark_raw);
+    // mark: payload bytes are already network-order, so htons the host mark
+    // and memcpy the 2 bytes into the SNMP/DNS payload slot.
+    {
+        uint16_t w = htons(make_mark(hop, mod->id_, time));
+        memcpy(data + udp_label_off, &w, sizeof(uint16_t));
+    }
     data += udp_payload_len;
+
+    /* append opt-out URL after the 2-byte cksum slot (UDP payload trailer) */
+    if (!Conf::optout_url.empty())
+        memcpy(data + ANNOTATION_LEN, Conf::optout_url.data(), Conf::optout_url.size());
 
     /* calculate checksum */
     udp6->uh_sum = 0;

@@ -12,6 +12,7 @@ extern "C"
     void load_tcp6_module();
     void load_udp6_module();
     void load_ipv6ext_module();
+    void load_ctl_module();
 }
 
 void init_modules()
@@ -20,6 +21,7 @@ void init_modules()
     load_tcp6_module();
     load_udp6_module();
     load_ipv6ext_module();
+    load_ctl_module();
 }
 
 module_t *module_clone(module_t *mod)

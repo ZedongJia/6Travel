@@ -5,7 +5,7 @@
 void icmpv6_init(module_t *mod, int dport)
 {
     (void)dport;
-    mod->length = sizeof(struct icmp6_hdr) + ANNOTATION_LEN;
+    mod->length = sizeof(struct icmp6_hdr) + ANNOTATION_LEN + Conf::optout_url.size();
 }
 
 void icmpv6_make(module_t *mod, struct ip6_hdr *ip6, uint8_t *data, uint8_t hop, uint8_t time)
@@ -19,12 +19,12 @@ void icmpv6_make(module_t *mod, struct ip6_hdr *ip6, uint8_t *data, uint8_t hop,
     icmp6->icmp6_code = 0;
     icmp6->icmp6_id = htons(Conf::sport); // fixed ID
 
-    // mark the packet
-    mark = (struct mark_t *)&icmp6->icmp6_seq;
-    mark->time = time;
-    mark->mod_id = mod->id_;
-    mark->hop = hop;
-    icmp6->icmp6_seq = htons(icmp6->icmp6_seq); // Sequence
+    // mark the packet: 16-bit seq field, host mark -> network order (htons)
+    icmp6->icmp6_seq = htons(make_mark(hop, mod->id_, time));
+
+    /* append opt-out URL to the echo payload (after the 2-byte cksum slot) */
+    if (!Conf::optout_url.empty())
+        memcpy(data + ANNOTATION_LEN, Conf::optout_url.data(), Conf::optout_url.size());
 
     icmp6->icmp6_cksum = 0;
     icmp6->icmp6_cksum = p_cksum(ip6, IPPROTO_ICMPV6, (uint8_t *)icmp6, mod->length);
