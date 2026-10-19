@@ -47,6 +47,8 @@ Comparable measurements (compare ICMPv6 packets carrying `Destination Options he
 ./build/6travel -i eth0 -u icmpv6 -x std,dst targets.txt
 ```
 
+Known limitation: TCP `ctl<N>` probes add N padding bytes after the upper-layer payload; because a RST/ACK does not report the original payload length and the current decoder does not account for the padding or opt-out URL, such replies may be missed and recorded as timeouts.
+
 ## Address Datasets and Measurement Results of this Paper
 
 ### Contact E-mail
