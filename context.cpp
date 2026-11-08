@@ -409,6 +409,39 @@ void ProbeContext::add_tgt(const std::string &tgt)
     }
 }
 
+bool ProbeContext::trace_response(const std::string &tgt, uint8_t mod_id,
+                                  uint8_t hop, struct resp_t &response)
+{
+    std::lock_guard<std::mutex> lock(context_mutex_);
+    auto target = tgt_stats_.find(tgt);
+    if (target == tgt_stats_.end())
+        return false;
+    auto module = target->second.probe_stats.find(mod_id);
+    if (module == target->second.probe_stats.end())
+        return false;
+    auto entry = module->second.hop_resps.find(hop);
+    if (entry == module->second.hop_resps.end())
+        return false;
+    struct resp_stat_t &stat = entry->second;
+    if (!stat.has_resp)
+    {
+        struct timeval now;
+        gettimeofday(&now, nullptr);
+        if (tsdiff_ms(now, stat.resps[0].ts) < Conf::waiting_time)
+            return false;
+        stat.resps[0].rclass = RC_TIMEOUT;
+        stat.has_resp = true;
+    }
+    response = stat.resps[0];
+    return true;
+}
+
+void ProbeContext::drop_tgt(const std::string &tgt)
+{
+    std::lock_guard<std::mutex> lock(context_mutex_);
+    tgt_stats_.erase(tgt);
+}
+
 void ProbeContext::erase_tgt(const std::string &tgt)
 {
     std::lock_guard<std::mutex> lock(context_mutex_);

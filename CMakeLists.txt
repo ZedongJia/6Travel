@@ -17,8 +17,7 @@ add_definitions(${PCAP_CFLAGS_OTHER})
 # 主程序
 include_directories(${CMAKE_CURRENT_SOURCE_DIR})
 
-set(SOURCES_6TRA
-    6travel.cpp
+set(SOURCES_COMMON
     capture.cpp
     cmdline.cpp
     conf.cpp
@@ -34,5 +33,8 @@ set(SOURCES_6TRA
     modules/ctl.cpp
 )
 
-add_executable(${PROJECT_NAME} ${SOURCES_6TRA})
+add_executable(${PROJECT_NAME} 6travel.cpp ${SOURCES_COMMON})
 target_link_libraries(${PROJECT_NAME} ${PCAP_LIBRARIES} pthread)
+
+add_executable(6trace 6trace.cpp ${SOURCES_COMMON})
+target_link_libraries(6trace ${PCAP_LIBRARIES} pthread)

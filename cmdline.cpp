@@ -63,7 +63,7 @@ static struct option long_options[] = {
 };
 // clang-format on
 
-int CommandLineParser::parse(int argc, char *argv[])
+int CommandLineParser::parse(int argc, char *argv[], bool trace_mode)
 {
     const char *programName = argv[0];
 
@@ -311,18 +311,31 @@ int CommandLineParser::parse(int argc, char *argv[])
         info("Loaded module: <%u, %s>", mod->id_, mod->name);
     }
 
-    /* print hop, sender, class, icmp_type, icmp_code, rtt per module */
-    Conf::outfile << "tgt";
-    for (auto &mod : Conf::mods)
+    if (trace_mode && !Conf::outfile.is_open())
+        fatal("6trace requires -o <output-file>");
+    if (trace_mode && Conf::times != 1)
+        fatal("6trace currently supports exactly one probe per Hop Limit (-n 1)");
+
+    /* The original tool keeps one final outcome per module; 6trace writes
+     * one row for every probed Hop Limit. */
+    if (trace_mode)
     {
-        Conf::outfile << "," << mod->name << "_hop"
-                      << "," << mod->name << "_sender"
-                      << "," << mod->name << "_class"
-                      << "," << mod->name << "_icmp_type"
-                      << "," << mod->name << "_icmp_code"
-                      << "," << mod->name << "_rtt";
+        Conf::outfile << "target,module,hop_limit,sent_epoch,reply_source,class,icmp_type,icmp_code,rtt_ms\n";
     }
-    Conf::outfile << std::endl;
+    else
+    {
+        Conf::outfile << "tgt";
+        for (auto &mod : Conf::mods)
+        {
+            Conf::outfile << "," << mod->name << "_hop"
+                          << "," << mod->name << "_sender"
+                          << "," << mod->name << "_class"
+                          << "," << mod->name << "_icmp_type"
+                          << "," << mod->name << "_icmp_code"
+                          << "," << mod->name << "_rtt";
+        }
+        Conf::outfile << std::endl;
+    }
 
     if (Conf::rng_seed == 0)
         Conf::rng_seed = (unsigned int)time(nullptr);

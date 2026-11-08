@@ -5,7 +5,7 @@ class CommandLineParser
 {
   public:
 
-    static int parse(int argc, char *argv[]);
+    static int parse(int argc, char *argv[], bool trace_mode = false);
 
     static void release();
 

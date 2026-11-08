@@ -99,6 +99,9 @@ class ProbeContext
     static uint8_t searching(const std::string &tgt, uint8_t mod_id);
     static void add_tgt(const std::string &tgt);
     static void erase_tgt(const std::string &tgt);
+    static bool trace_response(const std::string &tgt, uint8_t mod_id,
+                               uint8_t hop, struct resp_t &response);
+    static void drop_tgt(const std::string &tgt);
 };
 
 #endif // SIXTRA_H
