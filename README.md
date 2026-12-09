@@ -1,6 +1,6 @@
 # 6Travel - A Tool for Large-scale IPv6 Signal-Oriented Measurement
 
-> How IPv6 Extension Headers Behave in the Wild: Filtering, Bypass Surfaces, and Device Fingerprints 
+Code for **How IPv6 Extension Headers Behave in the Wild: Filtering, Bypass Surfaces, and Device Fingerprints**.
 
 ## Environment
 
@@ -53,7 +53,7 @@ Known limitation: TCP `ctl<N>` probes add N padding bytes after the upper-layer 
 
 ### Contact E-mail
 
-6Travel@example.com (Will be updated after the paper is accepted)
+[jzd25@mails.tsinghua.edu.cn](mailto:jzd25@mails.tsinghua.edu.cn)
 
 ### Usage Restrictions
 
@@ -77,3 +77,8 @@ We will review the email within 7 working days after receiving it. After the rev
 Since these data are sensitive to some of the probed networks, if it is found that the data user violates the agreement of academic use, we have the right to terminate the data usage authorization immediately and reserve the right to pursue legal liability. The data user shall bear all relevant responsibilities arising from the use of the data, and our side shall not be responsible for any problems that may occur during the data usage process.
 
 We are committed to promoting academic cooperation and knowledge progress. Thank you for your understanding and cooperation! If you have any questions, please feel free to contact us.
+
+## License
+
+The source code is released under the [MIT License](LICENSE). Measurement data
+is available under the academic-use terms described above.
